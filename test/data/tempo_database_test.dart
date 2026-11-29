@@ -510,6 +510,186 @@ void main() {
     });
   });
 
+  group('Activity rename', () {
+    final now = 1730000000000;
+    final at = now + 500;
+
+    Activity activity(String id, String name, {bool isArchived = false}) =>
+        Activity(
+          id: id,
+          name: name,
+          iconName: 'book',
+          isPinned: true,
+          sortOrder: 3,
+          isArchived: isArchived,
+          createdAtEpochMs: now,
+          updatedAtEpochMs: now,
+        );
+
+    Record record(String id, String activityId) => Record(
+      id: id,
+      activityId: activityId,
+      startedAtEpochMs: now - 3600000,
+      endedAtEpochMs: now,
+      comment: 'Note $id',
+      timezoneId: 'America/Los_Angeles',
+      createdAtEpochMs: now,
+      updatedAtEpochMs: now,
+    );
+
+    test(
+      'everywhere keeps the id, so past records take the new name',
+      () async {
+        await db.insertActivity(activity('act-1', 'Reading'));
+        await db.insertRecord(record('rec-1', 'act-1'));
+        final before = await db.highestChangeSeq();
+
+        final result = await db.renameActivity(
+          activity('act-1', ' Bible reading '),
+          scope: ActivityRenameScope.everywhere,
+          newActivityId: 'unused',
+          atEpochMs: at,
+        );
+
+        expect(result.activity.id, 'act-1');
+        expect(result.joinedExisting, isFalse);
+        final renamed = await db.getActivityById('act-1');
+        expect(renamed!.name, 'Bible reading');
+        expect(renamed.isArchived, isFalse);
+        expect(renamed.updatedAtEpochMs, at);
+        expect(await db.getActivityById('unused'), isNull);
+        final rec = await db.getRecordById('rec-1');
+        expect(rec!.activityId, 'act-1');
+        expect(rec.updatedAtEpochMs, now);
+
+        final changes = await db.changesAfter(before);
+        expect(changes, hasLength(1));
+        expect(changes.single.kind, SyncChangeKind.activityUpsert);
+        expect(changes.single.activity!.name, 'Bible reading');
+      },
+    );
+
+    test(
+      'from now on starts a new activity and archives the old one as it was',
+      () async {
+        await db.insertActivity(activity('act-1', 'Reading'));
+        await db.insertRecord(record('rec-1', 'act-1'));
+        final before = await db.highestChangeSeq();
+
+        final result = await db.renameActivity(
+          activity('act-1', 'Study').copyWith(iconName: 'school'),
+          scope: ActivityRenameScope.fromNowOn,
+          newActivityId: 'act-2',
+          atEpochMs: at,
+        );
+
+        expect(result.activity.id, 'act-2');
+        expect(result.joinedExisting, isFalse);
+        final fresh = await db.getActivityById('act-2');
+        expect(fresh!.name, 'Study');
+        expect(fresh.iconName, 'school');
+        expect(fresh.isPinned, isTrue);
+        expect(fresh.sortOrder, 3);
+        expect(fresh.isArchived, isFalse);
+        expect(fresh.createdAtEpochMs, at);
+
+        final old = await db.getActivityById('act-1');
+        expect(old!.name, 'Reading');
+        expect(old.iconName, 'book');
+        expect(old.isArchived, isTrue);
+
+        final rec = await db.getRecordById('rec-1');
+        expect(rec!.activityId, 'act-1');
+        expect(rec.updatedAtEpochMs, now);
+
+        final changes = await db.changesAfter(before);
+        expect(changes, hasLength(2));
+        expect(changes.map((c) => c.entityId), containsAll(['act-1', 'act-2']));
+      },
+    );
+
+    test('everywhere onto an existing name merges records into it', () async {
+      await db.insertActivity(activity('act-old', 'Morning reading'));
+      await db.insertActivity(activity('act-cur', 'Reading'));
+      await db.insertRecord(record('rec-old', 'act-old'));
+      await db.insertRecord(record('rec-cur', 'act-cur'));
+
+      final result = await db.renameActivity(
+        activity('act-old', 'reading'),
+        scope: ActivityRenameScope.everywhere,
+        newActivityId: 'unused',
+        atEpochMs: at,
+      );
+
+      expect(result.activity.id, 'act-cur');
+      expect(result.joinedExisting, isTrue);
+      expect(result.movedRecords, 1);
+      expect((await db.getRecordById('rec-old'))!.activityId, 'act-cur');
+      final old = await db.getActivityById('act-old');
+      expect(old!.isArchived, isTrue);
+      expect(old.name, 'Morning reading');
+      expect((await db.getActivityById('act-cur'))!.name, 'Reading');
+      expect(await db.getActivityById('unused'), isNull);
+    });
+
+    test(
+      'from now on onto an existing name keeps records and unarchives it',
+      () async {
+        await db.insertActivity(activity('act-old', 'Morning reading'));
+        await db.insertActivity(
+          activity('act-cur', 'Reading', isArchived: true),
+        );
+        await db.insertRecord(record('rec-old', 'act-old'));
+
+        final result = await db.renameActivity(
+          activity('act-old', 'Reading'),
+          scope: ActivityRenameScope.fromNowOn,
+          newActivityId: 'unused',
+          atEpochMs: at,
+        );
+
+        expect(result.activity.id, 'act-cur');
+        expect(result.joinedExisting, isTrue);
+        expect(result.movedRecords, 0);
+        expect((await db.getRecordById('rec-old'))!.activityId, 'act-old');
+        expect((await db.getActivityById('act-old'))!.isArchived, isTrue);
+        final cur = await db.getActivityById('act-cur');
+        expect(cur!.isArchived, isFalse);
+        expect(cur.updatedAtEpochMs, at);
+        expect(await db.getActivityById('unused'), isNull);
+      },
+    );
+
+    test(
+      'rejects a blank name or an unknown activity without writing',
+      () async {
+        await db.insertActivity(activity('act-1', 'Reading'));
+        final before = await db.highestChangeSeq();
+
+        await expectLater(
+          db.renameActivity(
+            activity('act-1', '  '),
+            scope: ActivityRenameScope.everywhere,
+            newActivityId: 'x',
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        await expectLater(
+          db.renameActivity(
+            activity('act-missing', 'Study'),
+            scope: ActivityRenameScope.fromNowOn,
+            newActivityId: 'x',
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+
+        expect((await db.getActivityById('act-1'))!.name, 'Reading');
+        expect(await db.getActivityById('x'), isNull);
+        expect(await db.highestChangeSeq(), before);
+      },
+    );
+  });
+
   group('Tags CRUD & Tombstones', () {
     test('inserts, reads, updates, and deletes tags with tombstones', () async {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch;

@@ -198,7 +198,11 @@ class _ActivityManagerViewState extends State<ActivityManagerView> {
                     if (duplicate != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        duplicate.isArchived
+                        existing != null
+                            ? 'There is already an activity called '
+                                  '${duplicate.name}. Saving lets you merge '
+                                  'into it.'
+                            : duplicate.isArchived
                             ? '${duplicate.name} is archived. Unarchive it '
                                   'instead of adding it again.'
                             : 'There is already an activity called '
@@ -429,7 +433,10 @@ class _ActivityManagerViewState extends State<ActivityManagerView> {
                             filled: true,
                             onTap: () async {
                               final name = nameController.text.trim();
-                              if (name.isEmpty || duplicate != null) return;
+                              if (name.isEmpty) return;
+                              if (existing == null && duplicate != null) {
+                                return;
+                              }
                               final iconName =
                                   emoji ??
                                   (iconChosen || existing == null
@@ -451,7 +458,16 @@ class _ActivityManagerViewState extends State<ActivityManagerView> {
                                   clearCategoryId: selectedCategoryId == null,
                                   updatedAtEpochMs: now,
                                 );
-                                await widget.database.updateActivity(updated);
+                                if (name == existing.name.trim()) {
+                                  await widget.database.updateActivity(updated);
+                                } else {
+                                  final renamed = await _rename(
+                                    existing,
+                                    updated,
+                                    duplicate,
+                                  );
+                                  if (!renamed) return;
+                                }
                               } else {
                                 final newAct = Activity(
                                   id: const Uuid().v4(),
@@ -483,6 +499,106 @@ class _ActivityManagerViewState extends State<ActivityManagerView> {
           },
         );
       },
+    );
+  }
+
+  /// Saves an edit that changed an Activity's name. When past Records or
+  /// another Activity with that name are involved, asks how far the rename
+  /// reaches. Returns false when the user backs out, so the editor stays open.
+  Future<bool> _rename(
+    Activity existing,
+    Activity updated,
+    Activity? namesake,
+  ) async {
+    var scope = ActivityRenameScope.everywhere;
+    // An archived Activity has no future to split off, and one with no
+    // Records has no past, so only the name itself needs to change.
+    final hasPast =
+        !existing.isArchived &&
+        (await widget.database.getRecords(
+          activityId: existing.id,
+          limit: 1,
+        )).isNotEmpty;
+    if (hasPast || namesake != null) {
+      final choice = await _chooseRenameScope(existing, updated.name, namesake);
+      if (choice == null) return false;
+      scope = choice;
+    }
+    await widget.database.renameActivity(
+      updated,
+      scope: scope,
+      newActivityId: const Uuid().v4(),
+    );
+    return true;
+  }
+
+  /// Asks whether a rename changes past Records too or only later ones.
+  /// "Everywhere" is picked first.
+  Future<ActivityRenameScope?> _chooseRenameScope(
+    Activity existing,
+    String newName,
+    Activity? namesake,
+  ) {
+    final oldName = existing.name;
+    final target = namesake?.name ?? newName;
+    var scope = ActivityRenameScope.everywhere;
+    return showModalBottomSheet<ActivityRenameScope>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: TempoColors.panel,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  namesake == null
+                      ? 'Rename to $newName?'
+                      : 'Merge into ${namesake.name}?',
+                  style: TempoText.screenTitle.copyWith(
+                    color: TempoColors.ink,
+                    fontSize: 24,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _RenameOption(
+                  title: 'Everywhere',
+                  detail: namesake == null
+                      ? 'Past entries change to $newName too. Stats and '
+                            'suggestions stay together.'
+                      : 'Past $oldName entries move to $target, and '
+                            '$oldName is archived.',
+                  selected: scope == ActivityRenameScope.everywhere,
+                  onTap: () => setSheetState(
+                    () => scope = ActivityRenameScope.everywhere,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _RenameOption(
+                  title: 'From now on only',
+                  detail:
+                      'Past entries keep $oldName, which is archived. New '
+                      'entries go under $target.',
+                  selected: scope == ActivityRenameScope.fromNowOn,
+                  onTap: () => setSheetState(
+                    () => scope = ActivityRenameScope.fromNowOn,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _SheetPill(
+                  label: namesake == null ? 'Rename' : 'Merge',
+                  filled: true,
+                  onTap: () => Navigator.of(sheetContext).pop(scope),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1522,6 +1638,79 @@ class _DashedRRectPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DashedRRectPainter old) =>
       old.color != color || old.radius != radius;
+}
+
+/// One choice in the rename sheet: Insert Paper row, ink ring when picked.
+class _RenameOption extends StatelessWidget {
+  final String title;
+  final String detail;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _RenameOption({
+    required this.title,
+    required this.detail,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: TempoColors.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(TempoRadii.row),
+          side: BorderSide(
+            color: selected ? TempoColors.ink : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(TempoRadii.row),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: TempoColors.ink,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TempoText.body.copyWith(
+                          color: TempoColors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        style: TempoText.label.copyWith(
+                          color: TempoColors.inkMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SheetPill extends StatelessWidget {

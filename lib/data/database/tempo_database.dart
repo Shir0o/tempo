@@ -333,78 +333,206 @@ CREATE TABLE IF NOT EXISTS settings (
       );
     }
 
-    return _db.transaction((txn) async {
-      var movedRecords = 0;
-      if (mergeIntoActivityId != null) {
-        final targets = await txn.query(
-          'activities',
-          columns: ['id'],
-          where: 'id = ?',
-          whereArgs: [mergeIntoActivityId],
-          limit: 1,
-        );
-        if (targets.isEmpty) {
-          throw ArgumentError.value(
-            mergeIntoActivityId,
-            'mergeIntoActivityId',
-            'Activity not found',
-          );
-        }
+    return _db.transaction(
+      (txn) => _archiveActivityInTxn(
+        txn,
+        activity,
+        mergeIntoActivityId: mergeIntoActivityId,
+        archivedAt: archivedAt,
+      ),
+    );
+  }
 
-        final recordRows = await txn.query(
-          'records',
-          where: 'activity_id = ?',
-          whereArgs: [activity.id],
-        );
-        movedRecords = recordRows.length;
-
-        for (final row in recordRows) {
-          final tagRows = await txn.query(
-            'record_tags',
-            columns: ['tag_id'],
-            where: 'record_id = ?',
-            whereArgs: [row['id'] as String],
-          );
-          final moved =
-              Record.fromMap(
-                row,
-                tagIds: [for (final tag in tagRows) tag['tag_id'] as String],
-              ).copyWith(
-                activityId: mergeIntoActivityId,
-                updatedAtEpochMs: archivedAt,
-              );
-          await appendChange(
-            SyncChange.recordUpsert(moved, atEpochMs: archivedAt),
-            executor: txn,
-          );
-        }
-
-        await txn.update(
-          'records',
-          {
-            'activity_id': mergeIntoActivityId,
-            'updated_at_epoch_ms': archivedAt,
-          },
-          where: 'activity_id = ?',
-          whereArgs: [activity.id],
+  /// [archiveActivity]'s writes, inside a transaction the caller owns.
+  Future<int> _archiveActivityInTxn(
+    Transaction txn,
+    Activity activity, {
+    String? mergeIntoActivityId,
+    required int archivedAt,
+  }) async {
+    var movedRecords = 0;
+    if (mergeIntoActivityId != null) {
+      final targets = await txn.query(
+        'activities',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [mergeIntoActivityId],
+        limit: 1,
+      );
+      if (targets.isEmpty) {
+        throw ArgumentError.value(
+          mergeIntoActivityId,
+          'mergeIntoActivityId',
+          'Activity not found',
         );
       }
 
-      final archived = activity.copyWith(
-        isArchived: true,
-        updatedAtEpochMs: archivedAt,
+      final recordRows = await txn.query(
+        'records',
+        where: 'activity_id = ?',
+        whereArgs: [activity.id],
       );
+      movedRecords = recordRows.length;
+
+      for (final row in recordRows) {
+        final tagRows = await txn.query(
+          'record_tags',
+          columns: ['tag_id'],
+          where: 'record_id = ?',
+          whereArgs: [row['id'] as String],
+        );
+        final moved =
+            Record.fromMap(
+              row,
+              tagIds: [for (final tag in tagRows) tag['tag_id'] as String],
+            ).copyWith(
+              activityId: mergeIntoActivityId,
+              updatedAtEpochMs: archivedAt,
+            );
+        await appendChange(
+          SyncChange.recordUpsert(moved, atEpochMs: archivedAt),
+          executor: txn,
+        );
+      }
+
       await txn.update(
-        'activities',
-        archived.toMap(),
-        where: 'id = ?',
-        whereArgs: [archived.id],
+        'records',
+        {'activity_id': mergeIntoActivityId, 'updated_at_epoch_ms': archivedAt},
+        where: 'activity_id = ?',
+        whereArgs: [activity.id],
       );
-      await appendChange(
-        SyncChange.activityUpsert(archived, atEpochMs: archivedAt),
-        executor: txn,
+    }
+
+    final archived = activity.copyWith(
+      isArchived: true,
+      updatedAtEpochMs: archivedAt,
+    );
+    await txn.update(
+      'activities',
+      archived.toMap(),
+      where: 'id = ?',
+      whereArgs: [archived.id],
+    );
+    await appendChange(
+      SyncChange.activityUpsert(archived, atEpochMs: archivedAt),
+      executor: txn,
+    );
+    return movedRecords;
+  }
+
+  /// Renames an Activity. [edited] is the Activity as the editor left it: the
+  /// same id, the new name, and any other changes made in the same edit.
+  ///
+  /// With [ActivityRenameScope.everywhere] the Activity keeps its id, so every
+  /// past Record, stat and suggestion follows the new name. With
+  /// [ActivityRenameScope.fromNowOn] a new Activity with id [newActivityId]
+  /// takes the new name and the edit's other changes, and the original is
+  /// archived as it was, so past Records keep the old name.
+  ///
+  /// When the new name (any case) already belongs to another Activity, the
+  /// rename joins it rather than making a second Activity with the same name:
+  /// with [ActivityRenameScope.everywhere] the Records move into it, with
+  /// [ActivityRenameScope.fromNowOn] they stay where they are. Either way the
+  /// original is archived and the other Activity is unarchived if it was
+  /// archived, since its name is the one in use from now on.
+  ///
+  /// Every write and its sync change commit in one transaction.
+  Future<ActivityRenameResult> renameActivity(
+    Activity edited, {
+    required ActivityRenameScope scope,
+    required String newActivityId,
+    int? atEpochMs,
+  }) async {
+    final at = atEpochMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final name = edited.name.trim();
+    if (name.isEmpty) {
+      throw ArgumentError.value(
+        edited.name,
+        'edited.name',
+        'must not be empty',
       );
-      return movedRecords;
+    }
+    final renamed = await _withCategoryColor(
+      edited.copyWith(name: name, updatedAtEpochMs: at),
+    );
+
+    return _db.transaction((txn) async {
+      final all = (await txn.query('activities')).map(Activity.fromMap);
+      Activity? original;
+      Activity? namesake;
+      for (final a in all) {
+        if (a.id == edited.id) {
+          original = a;
+        } else if (a.name.trim().toLowerCase() == name.toLowerCase()) {
+          namesake ??= a;
+        }
+      }
+      if (original == null) {
+        throw ArgumentError.value(edited.id, 'edited.id', 'Activity not found');
+      }
+
+      if (namesake != null) {
+        final moved = await _archiveActivityInTxn(
+          txn,
+          original,
+          mergeIntoActivityId: scope == ActivityRenameScope.everywhere
+              ? namesake.id
+              : null,
+          archivedAt: at,
+        );
+        var target = namesake;
+        if (target.isArchived) {
+          target = target.copyWith(isArchived: false, updatedAtEpochMs: at);
+          await txn.update(
+            'activities',
+            target.toMap(),
+            where: 'id = ?',
+            whereArgs: [target.id],
+          );
+          await appendChange(
+            SyncChange.activityUpsert(target, atEpochMs: at),
+            executor: txn,
+          );
+        }
+        return ActivityRenameResult(
+          activity: target,
+          joinedExisting: true,
+          movedRecords: moved,
+        );
+      }
+
+      switch (scope) {
+        case ActivityRenameScope.everywhere:
+          await txn.update(
+            'activities',
+            renamed.toMap(),
+            where: 'id = ?',
+            whereArgs: [renamed.id],
+          );
+          await appendChange(
+            SyncChange.activityUpsert(renamed, atEpochMs: at),
+            executor: txn,
+          );
+          return ActivityRenameResult(activity: renamed);
+        case ActivityRenameScope.fromNowOn:
+          final fresh = renamed.copyWith(
+            id: newActivityId,
+            isArchived: false,
+            createdAtEpochMs: at,
+            updatedAtEpochMs: at,
+          );
+          await txn.insert(
+            'activities',
+            fresh.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
+          await appendChange(
+            SyncChange.activityUpsert(fresh, atEpochMs: at),
+            executor: txn,
+          );
+          await _archiveActivityInTxn(txn, original, archivedAt: at);
+          return ActivityRenameResult(activity: fresh);
+      }
     });
   }
 
@@ -1170,4 +1298,33 @@ CREATE TABLE IF NOT EXISTS settings (
       whereArgs: [thresholdEpochMs],
     );
   }
+}
+
+/// How far a rename of an Activity reaches.
+enum ActivityRenameScope {
+  /// Past Records take the new name too: one Activity, one history.
+  everywhere,
+
+  /// Past Records keep the old name under the old Activity, which is archived;
+  /// a new Activity carries the new name from now on.
+  fromNowOn,
+}
+
+/// What [TempoDatabase.renameActivity] did.
+class ActivityRenameResult {
+  /// The Activity that carries the new name from now on.
+  final Activity activity;
+
+  /// Whether the new name already belonged to another Activity, which the
+  /// rename joined instead of making a second one with the same name.
+  final bool joinedExisting;
+
+  /// How many Records moved into [activity].
+  final int movedRecords;
+
+  const ActivityRenameResult({
+    required this.activity,
+    this.joinedExisting = false,
+    this.movedRecords = 0,
+  });
 }
