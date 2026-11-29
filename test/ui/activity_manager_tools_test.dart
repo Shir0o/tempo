@@ -70,6 +70,106 @@ void main() {
     await db.close();
   });
 
+  Future<TempoDatabase> dbWithRecord() async {
+    final db = await TempoDatabase.openInMemory(
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    await db.insertActivity(_activity('old', 'Reading', iconName: '\u{1F4D6}'));
+    await db.insertRecord(
+      Record(
+        id: 'rec-1',
+        activityId: 'old',
+        startedAtEpochMs: 1000,
+        endedAtEpochMs: 2000,
+        timezoneId: 'UTC',
+        createdAtEpochMs: 1000,
+        updatedAtEpochMs: 1000,
+      ),
+    );
+    return db;
+  }
+
+  Future<void> renameTo(WidgetTester tester, String name) async {
+    await tester.tap(find.text('Reading').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), name);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('rename asks how far it reaches, Everywhere first', (
+    tester,
+  ) async {
+    final db = await dbWithRecord();
+    await tester.pumpWidget(
+      MaterialApp(home: ActivityManagerView(database: db)),
+    );
+    await tester.pumpAndSettle();
+
+    await renameTo(tester, 'Bible reading');
+    expect(find.text('Rename to Bible reading?'), findsOneWidget);
+    expect(find.text('Everywhere'), findsOneWidget);
+    expect(find.text('From now on only'), findsOneWidget);
+
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+
+    final renamed = await db.getActivityById('old');
+    expect(renamed!.name, 'Bible reading');
+    expect(renamed.isArchived, isFalse);
+    expect((await db.getRecordById('rec-1'))!.activityId, 'old');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await db.close();
+  });
+
+  testWidgets('rename from now on only keeps past entries on the old name', (
+    tester,
+  ) async {
+    final db = await dbWithRecord();
+    await tester.pumpWidget(
+      MaterialApp(home: ActivityManagerView(database: db)),
+    );
+    await tester.pumpAndSettle();
+
+    await renameTo(tester, 'Study');
+    await tester.tap(find.text('From now on only'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+
+    final old = await db.getActivityById('old');
+    expect(old!.name, 'Reading');
+    expect(old.isArchived, isTrue);
+    expect((await db.getRecordById('rec-1'))!.activityId, 'old');
+    final active = await db.getAllActivities();
+    expect(active.map((a) => a.name), ['Study']);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await db.close();
+  });
+
+  testWidgets('renaming onto an existing name offers to merge', (tester) async {
+    final db = await dbWithRecord();
+    await db.insertActivity(_activity('cur', 'Bible', iconName: '\u{1F4DA}'));
+    await tester.pumpWidget(
+      MaterialApp(home: ActivityManagerView(database: db)),
+    );
+    await tester.pumpAndSettle();
+
+    await renameTo(tester, 'bible');
+    expect(find.text('Merge into Bible?'), findsOneWidget);
+    await tester.tap(find.text('Merge'));
+    await tester.pumpAndSettle();
+
+    expect((await db.getActivityById('old'))!.isArchived, isTrue);
+    expect((await db.getRecordById('rec-1'))!.activityId, 'cur');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await db.close();
+  });
+
   testWidgets('emoji tools are visible and de-duplicate shared icons', (
     tester,
   ) async {
