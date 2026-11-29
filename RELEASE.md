@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/Shir0o/tempo/compare/v1.26.0...v1.27.0) (2026-11-29)
+
+
+### Features
+
+* rename an activity everywhere or from now on only ([#174](https://github.com/Shir0o/tempo/issues/174)) ([b4f0712](https://github.com/Shir0o/tempo/commit/b4f071242f75d00f7d95b4ab6331619a0e99d237))
+
 ## [1.26.0](https://github.com/Shir0o/tempo/compare/v1.25.0...v1.26.0) (2026-11-26)
 
 
