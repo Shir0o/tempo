@@ -575,7 +575,7 @@ Future<void> _backfillChange(DatabaseExecutor db, SyncChange change) async {
 
 /// Version 12: a paired peer keeps the port the pairing code carried.
 ///
-/// Pairing used to remember only the host, so the Mac fell back to mDNS to
+/// Pairing used to remember only the host, so a client fell back to mDNS to
 /// find the port and a network that blocks mDNS could pair but never connect.
 /// Existing rows adopt the phone's fixed listener port.
 Future<void> migrateV11ToV12(DatabaseExecutor db) async {

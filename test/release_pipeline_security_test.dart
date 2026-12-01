@@ -209,11 +209,7 @@ void main() {
       final androidJob = Map<String, dynamic>.from(
         jobs['build-and-publish'] as Map,
       );
-      final macosJob = Map<String, dynamic>.from(
-        jobs['build-and-publish-macos'] as Map,
-      );
       expect(androidJob['environment'], 'production');
-      expect(macosJob['environment'], 'production');
     });
 
     test(

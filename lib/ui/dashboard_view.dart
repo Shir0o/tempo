@@ -33,14 +33,12 @@ import 'theme/tempo_theme.dart';
 /// over a 00–24 strip of the Day, then a 3-column grid of Activity blocks.
 /// Tapping a block labels the open Lap; an undo bar stays for three seconds.
 class DashboardView extends StatefulWidget {
-  /// The phone's always-running Lap. Null on the Mac, which reads the Lap from
-  /// the replica and never opens one of its own.
+  /// The phone's always-running Lap.
   final DayRecorder? dayRecorder;
   final TempoDatabase database;
 
-  /// Every mutation goes through this seam. Defaults to the phone's
-  /// [PhoneRecordCommands] when a [DayRecorder] is supplied; the Mac passes
-  /// [RemoteRecordCommands] so a tap becomes an intent.
+  /// Every mutation goes through this seam. Defaults to
+  /// [PhoneRecordCommands] when a [DayRecorder] is supplied.
   final RecordCommands? commands;
 
   final VoidCallback? onNavigateToStats;
@@ -54,7 +52,7 @@ class DashboardView extends StatefulWidget {
   /// this page can reload its catalog.
   final ValueListenable<int>? catalogRevision;
 
-  /// Android-only filter capability. False on the Mac and in most tests.
+  /// Android-only filter capability. False in most tests.
   final bool showActivityFilter;
 
   /// The platform speech seam; null when speech is unavailable.
@@ -152,8 +150,9 @@ class _DashboardViewState extends State<DashboardView>
   /// DayRecorder-backed implementation when none was supplied.
   late final RecordCommands _commands = widget.commands ?? _phoneCommands();
 
-  /// The Lap read from the replica on a Mac, where no DayRecorder exists.
-  Lap? _replicaLap;
+  /// The Lap read from the store when no DayRecorder exists (tests and
+  /// previews).
+  Lap? _storedLap;
 
   Timer? _liveTicker;
   List<Activity> _activities = [];
@@ -207,8 +206,8 @@ class _DashboardViewState extends State<DashboardView>
     return PhoneRecordCommands(dayRecorder: recorder);
   }
 
-  /// The open Lap: the phone's live notifier, or the replica's last row.
-  Lap? get _lap => widget.dayRecorder?.lap ?? _replicaLap;
+  /// The open Lap: the phone's live notifier, or the last stored row.
+  Lap? get _lap => widget.dayRecorder?.lap ?? _storedLap;
 
   int get _elapsedMs =>
       _lap?.elapsedMs(DateTime.now().toUtc().millisecondsSinceEpoch) ?? 0;
@@ -345,14 +344,15 @@ class _DashboardViewState extends State<DashboardView>
       final lastActivityId = last.isEmpty ? null : last.first.activityId;
       final activitiesById = {for (final a in archived) a.id: a};
 
-      // A Mac reads the Lap from the replica; it must never open one itself.
-      final replicaLap = widget.dayRecorder == null
+      // A view without a DayRecorder reads the Lap from the store and must
+      // never open one itself.
+      final storedLap = widget.dayRecorder == null
           ? await widget.database.getLap()
           : null;
 
       // Rank for the moment being labeled: the open Lap's start.
       final lapStartMs =
-          (widget.dayRecorder?.lap ?? replicaLap)?.startedAtEpochMs;
+          (widget.dayRecorder?.lap ?? storedLap)?.startedAtEpochMs;
       final suggested = await loadRankedSuggestions(
         database: widget.database,
         candidates: activities,
@@ -377,7 +377,7 @@ class _DashboardViewState extends State<DashboardView>
               last.isNotEmpty && last.first.endedAtEpochMs > dayStartMs
               ? last.first
               : null;
-          _replicaLap = replicaLap;
+          _storedLap = storedLap;
           _dayStartMs = dayStartMs;
           _dayEndMs = dayEndMs;
           _isLoading = false;
@@ -877,8 +877,7 @@ class _DashboardViewState extends State<DashboardView>
   }
 
   /// Long-press on an Activity block: the note sheet before logging. Logging
-  /// labels the Lap with the note and Tags in one command, so a replica
-  /// queues a single proposal.
+  /// labels the Lap with the note and Tags in one command.
   ///
   /// From a suggestion's long-press ([fromSuggestion]), the label counts as
   /// logged from that suggestion, so its rating bar shows and what the user

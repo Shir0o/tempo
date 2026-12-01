@@ -15,8 +15,8 @@ import '../data/models/models.dart';
 /// - `tempo://split` closes the open Lap as an Untracked Record without
 ///   labelling it.
 ///
-/// The action goes through [RecordCommands], so the phone writes the Record and
-/// the Mac queues an intent at the instant the link arrived.
+/// The action goes through [RecordCommands], so the phone writes the Record at
+/// the instant the link arrived.
 ///
 /// Links naming an Activity that does not exist are refused without touching
 /// the Lap. [lastError] carries the reason for the most recent refusal.

@@ -251,8 +251,8 @@ class SyncChange {
       'SyncChange(seq: $seq, kind: ${kind.wireName}, entityId: $entityId, atEpochMs: $atEpochMs)';
 }
 
-/// The ten kinds a client may propose. The Mac and the watch never write a
-/// Record; they send a SyncIntent and the phone decides.
+/// The ten kinds a client may propose. The watch never writes a Record; it
+/// sends a SyncIntent and the phone decides.
 enum SyncIntentKind {
   label('label'),
   split('split'),
@@ -414,7 +414,7 @@ class SyncIntent {
     payload: {'record_id': recordId},
   );
 
-  /// Undo by the Record a Mac created.
+  /// Undo by the Record a remote client created.
   factory SyncIntent.undoRecord({
     required String intentId,
     required int tappedAtEpochMs,
@@ -684,96 +684,6 @@ class ProcessedIntent {
   @override
   String toString() =>
       'ProcessedIntent(logEpoch: $logEpoch, intentId: $intentId, result: $result)';
-}
-
-/// A paired client's identity and address. Pairing secrets live in platform
-/// secure storage, never here.
-class SyncPeer {
-  /// The port a phone's replication listener binds, and the one a pairing row
-  /// falls back to when it carries none.
-  static const int defaultPort = 8727;
-
-  final String peerDeviceId;
-  final String storeId;
-  final String host;
-  final int port;
-  final int lastSeenEpochMs;
-
-  const SyncPeer({
-    required this.peerDeviceId,
-    required this.storeId,
-    required this.host,
-    this.port = defaultPort,
-    required this.lastSeenEpochMs,
-  });
-
-  Map<String, dynamic> toMap() => {
-    'peer_device_id': peerDeviceId,
-    'store_id': storeId,
-    'host': host,
-    'port': port,
-    'last_seen_epoch_ms': lastSeenEpochMs,
-  };
-
-  factory SyncPeer.fromMap(Map<String, dynamic> map) => SyncPeer(
-    peerDeviceId: map['peer_device_id'] as String,
-    storeId: map['store_id'] as String,
-    host: map['host'] as String,
-    port: map['port'] as int? ?? defaultPort,
-    lastSeenEpochMs: map['last_seen_epoch_ms'] as int,
-  );
-
-  @override
-  String toString() =>
-      'SyncPeer(peerDeviceId: $peerDeviceId, storeId: $storeId, '
-      'host: $host:$port)';
-}
-
-/// The eight settings seeded at v10, read and written as one record.
-class SyncSettings {
-  final String storeId;
-  final String deviceId;
-  final String logEpoch;
-  final bool backupEnabled;
-  final String backupDestination;
-  final int backupGenerations;
-  final bool exportRedactComments;
-  final bool replicateEnabled;
-
-  const SyncSettings({
-    this.storeId = '',
-    this.deviceId = '',
-    this.logEpoch = '',
-    this.backupEnabled = false,
-    this.backupDestination = '',
-    this.backupGenerations = 5,
-    this.exportRedactComments = false,
-    this.replicateEnabled = false,
-  });
-
-  factory SyncSettings.fromSettingsMap(Map<String, String?> values) =>
-      SyncSettings(
-        storeId: values['store_id'] ?? '',
-        deviceId: values['device_id'] ?? '',
-        logEpoch: values['log_epoch'] ?? '',
-        backupEnabled: values['backup_enabled'] == 'true',
-        backupDestination: values['backup_destination'] ?? '',
-        backupGenerations:
-            int.tryParse(values['backup_generations'] ?? '') ?? 5,
-        exportRedactComments: values['export_redact_comments'] == 'true',
-        replicateEnabled: values['replicate_enabled'] == 'true',
-      );
-
-  Map<String, String> toSettingsMap() => {
-    'store_id': storeId,
-    'device_id': deviceId,
-    'log_epoch': logEpoch,
-    'backup_enabled': backupEnabled ? 'true' : 'false',
-    'backup_destination': backupDestination,
-    'backup_generations': backupGenerations.toString(),
-    'export_redact_comments': exportRedactComments ? 'true' : 'false',
-    'replicate_enabled': replicateEnabled ? 'true' : 'false',
-  };
 }
 
 Map<String, dynamic> _asMap(Object? value) {

@@ -3,16 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/state/day_recorder.dart';
 import 'package:tempo/core/state/record_commands.dart';
-import 'package:tempo/core/sync/intent_queue.dart';
-import 'package:tempo/core/time/timezone_id.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
-import 'package:tempo/data/models/sync_change.dart';
 import 'package:tempo/ui/dashboard_view.dart';
-import 'package:tempo/ui/history_view.dart';
 
-/// Stands in for [RemoteRecordCommands]: records every proposal instead of
-/// writing a Record, which is what a Mac replica must do.
+/// Stands in for [PhoneRecordCommands]: records every command instead of
+/// writing a Record, so a widget test can see which seam the UI used.
 class _RecordingCommands implements RecordCommands {
   final List<String> calls = [];
 
@@ -149,7 +145,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(commands.calls, contains('label:act-code'));
-    // A replica proposes; it never writes a Record of its own.
+    // The UI went through the seam; the fake writes no Record.
     expect(await db.getRecords(), isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -182,72 +178,6 @@ void main() {
     expect(records.single.comment, 'pharmacy run');
     expect(find.text('Edit note'), findsOneWidget);
     expect(find.textContaining('pharmacy run'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    dayRecorder.dispose();
-    await db.close();
-  });
-
-  testWidgets('a rejected intent renders its reason and can be placed at now', (
-    tester,
-  ) async {
-    final (db, dayRecorder) = await openStore();
-    // One Record on the Day, so its timeline section exists for the proposal.
-    await dayRecorder.label('act-code');
-
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final zone = localTimezoneId();
-    final queue = IntentQueue(db);
-    await queue.enqueue(
-      SyncIntent.label(
-        intentId: 'intent-rejected',
-        tappedAtEpochMs: nowMs,
-        tappedAtZoneId: zone,
-        expectedLapStartEpochMs:
-            nowMs - const Duration(hours: 1).inMilliseconds,
-        activityId: 'act-read',
-      ),
-    );
-    await queue.markAnswered(
-      'intent-rejected',
-      IntentResult.rejected(IntentResult.reasonLapMoved),
-    );
-    await queue.enqueue(
-      SyncIntent.label(
-        intentId: 'intent-pending',
-        tappedAtEpochMs: nowMs,
-        tappedAtZoneId: zone,
-        expectedLapStartEpochMs: nowMs,
-        activityId: 'act-read',
-      ),
-    );
-
-    final commands = _RecordingCommands();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HistoryView(
-          database: db,
-          dayRecorder: dayRecorder,
-          commands: commands,
-          intentQueue: queue,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Not placed · Reading'), findsOneWidget);
-    expect(
-      find.text('The Untracked span had already moved on the phone.'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Pending · Reading'), findsOneWidget);
-
-    await tester.tap(find.text('Place at now'));
-    await tester.pumpAndSettle();
-
-    // "Place at now" is a fresh proposal through the seam, with the Lap start
-    // the replica shows now; it is not a rewrite of the rejected intent.
-    expect(commands.calls, contains('label:act-read'));
 
     await tester.pumpWidget(const SizedBox.shrink());
     dayRecorder.dispose();

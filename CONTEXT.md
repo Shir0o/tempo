@@ -1,6 +1,6 @@
 # Tempo
 
-An offline-first, private record of the whole day — every day, midnight to midnight — for Android, macOS, and Pixel Watch (Wear OS). Time is captured retrospectively: an open Lap always runs, and the user labels what it was after the fact. Tempo describes how a day was spent; it never sets goals, scores, or judges it.
+An offline-first, private record of the whole day — every day, midnight to midnight — for Android and Pixel Watch (Wear OS). Time is captured retrospectively: an open Lap always runs, and the user labels what it was after the fact. Tempo describes how a day was spent; it never sets goals, scores, or judges it.
 
 ## Language
 
@@ -59,15 +59,11 @@ The transient interval (default 3 seconds) following a label action allowing sin
 _Avoid_: Cancel window, rollback buffer
 
 **Tombstone**:
-A dedicated record in an auxiliary deletion table capturing the entity ID and deletion timestamp to prevent resurrected items during peer sync.
+A dedicated record in an auxiliary deletion table capturing the entity ID and deletion timestamp so deletions stay explicit.
 _Avoid_: Soft delete, trash, ghost record
 
-**QuickPopover**:
-A lightweight, keyboard-navigable floating status panel spawned from the macOS menu bar or global hotkey for labeling the open Lap.
-_Avoid_: Menu window, tray dialog, popup
-
 **DeepLinkBus**:
-The cross-platform `tempo://` URL scheme and Android Intent bridge enabling peer apps and system automations to label the open Lap and query Records.
+The `tempo://` URL scheme and Android Intent bridge enabling peer apps and system automations to label the open Lap and query Records.
 _Avoid_: Custom scheme, IPC handler, command URL
 
 **PIISanitizer**:

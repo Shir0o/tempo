@@ -14,22 +14,15 @@ import 'package:uuid/uuid.dart';
 import 'core/backup/backup_destination.dart';
 import 'core/backup/backup_service.dart';
 import 'core/export/csv_export_engine.dart';
+import 'core/deep_link_service.dart';
 import 'core/speech/speech_input.dart';
 import 'core/state/day_recorder.dart';
 import 'core/state/record_commands.dart';
-import 'core/sync/discovery.dart';
 import 'core/sync/google_drive_sync_service.dart';
 import 'core/sync/google_oauth_config.dart';
-import 'core/sync/intent_queue.dart';
-import 'core/sync/peer_pairing.dart';
-import 'core/sync/replica_applier.dart';
-import 'core/sync/sync_client.dart';
-import 'core/sync/sync_listener.dart';
 import 'data/database/store_lifecycle.dart';
 import 'data/database/tempo_database.dart';
 import 'data/models/models.dart';
-import 'desktop/deep_link_service.dart';
-import 'desktop/menu_bar_service.dart';
 import 'notification/lap_notification_service.dart';
 import 'ui/tempo_app.dart';
 import 'wearable/wearable_sync_service.dart';
@@ -37,25 +30,13 @@ import 'wearable/wearable_sync_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // The Mac is a read replica. It opens the phone's tables and proposes
-  // intents instead; a DayRecorder here would create a Lap and midnight
-  // splits, making the Mac a second writer.
-  if (!kIsWeb && Platform.isMacOS) {
-    await _startReplica();
-    return;
-  }
-
   // 1-4. Open the database, CSV export and the always-running Lap
   WearableSyncService? wearableSyncService;
-  SyncListener? syncListener;
-  PeerPairing? pairing;
   final storeLifecycle = StoreLifecycle.instance;
   final (:database, :exportEngine, :dayRecorder) = await _openDayRecorder(
     storeLifecycle: storeLifecycle,
     // The watch tile ranks Activities by recent use, so keep its slots current.
     onRecordCommitted: (_) async {
-      // A held change request on the Mac completes the moment a Record lands.
-      syncListener?.notifyChanged();
       await wearableSyncService?.refreshActivities();
     },
   );
@@ -82,35 +63,13 @@ Future<void> main() async {
   DeepLinkService(
     commands: commands,
     database: database,
-    createMissingTags: !Platform.isMacOS,
+    createMissingTags: true,
   );
 
   // 8. Platform-specific integrations
   if (!kIsWeb) {
     if (Platform.isAndroid) {
-      // The phone is the single writer: it serves the change feed and applies
-      // every intent the Mac and the watch send.
-      final phonePairing = PeerPairing(
-        database: database,
-        secrets: const PlatformPeerSecretStore(),
-      );
-      pairing = phonePairing;
-      await _applyPendingRestoreIdentity(database, phonePairing);
-      syncListener = SyncListener(
-        database: database,
-        dayRecorder: dayRecorder,
-        pairing: phonePairing,
-        advertiser: BonsoirPeerAdvertiser(),
-      );
-      try {
-        // `replicate_enabled` alone gates the listener; an unpaired client is
-        // still refused 401, so the phone may listen before any Mac is paired.
-        await syncListener.applyReplicationSetting();
-      } catch (e) {
-        // The phone still records the day when the port is taken; the Mac
-        // reports that it is waiting for the phone.
-        debugPrint('SyncListener failed to start: $e');
-      }
+      await _applyPendingRestoreIdentity(database);
       // Connect Wear OS Companion synchronization
       wearableSyncService = WearableSyncService(
         dayRecorder: dayRecorder,
@@ -141,8 +100,6 @@ Future<void> main() async {
       commands: commands,
       dayRecorder: dayRecorder,
       database: database,
-      pairing: pairing,
-      syncListener: syncListener,
       syncService: driveSyncService,
       backupService: backupService,
       exportEngine: exportEngine,
@@ -152,87 +109,18 @@ Future<void> main() async {
   );
 }
 
-/// Starts the Mac's side of replication: the phone's tables as a replica, the
-/// durable intent queue, and the client that pulls changes and sends
-/// proposals.
-///
-/// There is no DayRecorder, no CSV exporter, and no backup scheduler here.
-/// Every mutation becomes an intent, and only the phone turns one into a
-/// Record.
-Future<void> _startReplica() async {
-  await StoreLifecycle.instance.assertUnlocked();
-  final database = await TempoDatabase.open();
-
-  final queue = IntentQueue(database);
-  await queue.ensureTable();
-  final pairing = PeerPairing(
-    database: database,
-    secrets: const PlatformPeerSecretStore(),
-  );
-  final client = SyncClient(
-    database: database,
-    pairing: pairing,
-    applier: ReplicaApplier(database),
-    queue: queue,
-    discovery: BonsoirPeerDiscovery(),
-  );
-  final commands = RemoteRecordCommands(
-    database: database,
-    queue: queue,
-    // The intent is already durable; exchanging now means its answer arrives
-    // without waiting for the next poll.
-    onQueued: () async => client.notifyIntentQueued(),
-  );
-
-  // Same rule as the phone: the flag gates replication, never the store, so
-  // the Day renders from an idle replica.
-  await client.applyReplicationSetting();
-  final menuBar = MenuBarService(commands: commands, database: database);
-  // A finished pull may have moved the Lap; refresh the status item at once
-  // instead of waiting for its minute's replica read.
-  client.status.addListener(() {
-    if (client.status.value == SyncClientStatus.upToDate) {
-      unawaited(menuBar.refreshLap());
-    }
-  });
-  // Deep links arrive through the same command seam as the UI: `start` queues a
-  // label at the current time and `split` queues a split.
-  DeepLinkService(
-    commands: commands,
-    database: database,
-    createMissingTags: !Platform.isMacOS,
-  );
-  runApp(
-    TempoApp(
-      commands: commands,
-      database: database,
-      intentQueue: queue,
-      syncClient: client,
-      pairing: pairing,
-    ),
-  );
-}
-
-/// The first start after a restore reissues this device's identity: the store
-/// is now the snapshot's, and keeping its `device_id` and `log_epoch` would let
-/// a paired Mac keep a cursor into a log that no longer exists.
-Future<void> _applyPendingRestoreIdentity(
-  TempoDatabase database,
-  PeerPairing pairing,
-) async {
+/// The first start after a restore reissues the watch dedup epoch: the store is
+/// now the snapshot's, and a watch action id from the old epoch must not be
+/// mistaken for one that already applied.
+Future<void> _applyPendingRestoreIdentity(TempoDatabase database) async {
   final pending = await database.getSetting(
     BackupService.restorePendingSetting,
   );
   if (pending != 'true') return;
 
-  await database.setSetting(SyncSettingKeys.deviceId, const Uuid().v4());
   await database.setSetting(SyncSettingKeys.logEpoch, const Uuid().v4());
-  await pairing.rotateOnRestore();
   await database.setSetting(BackupService.restorePendingSetting, '');
-  debugPrint(
-    'Tempo: restored store adopted; device_id and log_epoch renewed, '
-    'paired devices must pair again',
-  );
+  debugPrint('Tempo: restored store adopted; log_epoch renewed');
 }
 
 /// Runs in a headless engine when the ongoing Lap notification is tapped while
@@ -329,16 +217,11 @@ _openDayRecorder({
 /// Prepares the shared [GoogleSignIn] instance before the sync service uses it.
 ///
 /// Android identifies the app through the registered package + signing
-/// fingerprints but still needs the web client ID as `serverClientId`. macOS
-/// uses the iOS-type client, whose reversed ID is registered as a URL scheme
-/// in `macos/Runner/Info.plist`.
+/// fingerprints but still needs the web client ID as `serverClientId`.
 Future<void> _initializeGoogleSignIn() async {
   if (kIsWeb) return;
   try {
-    await GoogleSignIn.instance.initialize(
-      clientId: Platform.isMacOS ? googleMacosClientId : null,
-      serverClientId: Platform.isAndroid ? googleWebClientId : null,
-    );
+    await GoogleSignIn.instance.initialize(serverClientId: googleWebClientId);
   } catch (e) {
     // Sign-in will report the failure through Settings rather than blocking
     // app startup on a cloud configuration problem.

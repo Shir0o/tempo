@@ -1,7 +1,7 @@
 # Releasing Tempo
 
-This document describes the automated release pipeline that ships Android (APK + AAB)
-and macOS (DMG + ZIP) artifacts to GitHub Releases and uploads the Android AAB to
+This document describes the automated release pipeline that ships Android
+(APK + AAB) artifacts to GitHub Releases and uploads the Android AAB to
 the Google Play Console **internal testing** track. Production promotion remains a manual
 step in the Play Console UI.
 
@@ -19,7 +19,6 @@ step in the Play Console UI.
    version bump in `pubspec.yaml`), then squash and merge it.
 4. The merge pushes a tag (e.g. `v1.0.0`). The `.github/workflows/release.yml` workflow fires:
    - **Android**: Assembles `android/key.properties` from GitHub secrets, derives the `versionCode` from the tag, builds signed AAB + APK with `--build-number=$vc`, builds the signed Wear OS AAB + APK with the `+1,000,000` version-code offset, attaches all four to the GitHub Release, extracts release notes from `RELEASE.md`, and uploads the phone AAB to the Play Console internal testing track and the wear AAB to the `wear:internal` track via `fastlane play_upload`. A rejected wear upload fails the run.
-   - **macOS**: Derives `versionCode` from the tag, builds universal macOS app with `--build-number=$vc`, packages `tempo-macos.dmg` (with an `/Applications` shortcut) and `tempo-macos.zip`, and attaches both to the GitHub Release.
 5. **You** open the Play Console, verify the AAB on the internal testing track, and click **Promote release → Production** when ready.
 
 That's the whole flow. There is no manual version bump, no manual tag, and no manual upload.
@@ -142,7 +141,4 @@ To create a release build locally:
 # Android
 flutter build appbundle --release
 flutter build apk --release
-
-# macOS
-flutter build macos --release
 ```

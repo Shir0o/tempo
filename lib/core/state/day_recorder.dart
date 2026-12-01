@@ -109,7 +109,7 @@ class DayRecorder {
   /// the same instant. Returns the Record that was just written.
   ///
   /// [atEpochMs] and [atZoneId] place the label at the instant and zone it was
-  /// tapped at (a watch or Mac intent), clamped to `[lap start, now]`. When
+  /// tapped at (a watch intent), clamped to `[lap start, now]`. When
   /// [intentId] is given, the applied intent is recorded in the same
   /// transaction, keyed by the current `log_epoch`.
   Future<Record> label(
@@ -836,7 +836,7 @@ class DayRecorder {
     return true;
   }
 
-  /// Applies an intent proposed by the Mac or the watch.
+  /// Applies an intent proposed by the watch.
   ///
   /// The intent runs at the instant and zone it was tapped at, and only when
   /// the open Lap still starts where its author saw it start. Anything else is
