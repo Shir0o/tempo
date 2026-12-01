@@ -3,6 +3,8 @@
 * **Author:** twang
 * **Status:** Proposed
 * **Date:** 2026-11-06
+* **Note (2026-11-30):** macOS references are historical. The Mac app was
+  retired; this feature is Android-only.
 
 --------------------------------------------------------------------------------
 

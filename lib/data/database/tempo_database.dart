@@ -14,13 +14,11 @@ const bool _kIsWeb =
 /// The eight settings seeded at schema v10.
 class SyncSettingKeys {
   static const String storeId = 'store_id';
-  static const String deviceId = 'device_id';
   static const String logEpoch = 'log_epoch';
   static const String backupEnabled = 'backup_enabled';
   static const String backupDestination = 'backup_destination';
   static const String backupGenerations = 'backup_generations';
   static const String exportRedactComments = 'export_redact_comments';
-  static const String replicateEnabled = 'replicate_enabled';
 }
 
 class TempoDatabase {
@@ -857,73 +855,8 @@ CREATE TABLE IF NOT EXISTS settings (
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  Future<void> upsertPeer(SyncPeer peer) async {
-    await _db.insert(
-      'sync_peers',
-      peer.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<SyncPeer?> getPeer(String peerDeviceId) async {
-    final rows = await _db.query(
-      'sync_peers',
-      where: 'peer_device_id = ?',
-      whereArgs: [peerDeviceId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return SyncPeer.fromMap(rows.first);
-  }
-
-  Future<List<SyncPeer>> getPeers() async {
-    final rows = await _db.query(
-      'sync_peers',
-      orderBy: 'last_seen_epoch_ms DESC',
-    );
-    return rows.map(SyncPeer.fromMap).toList();
-  }
-
-  Future<void> deletePeer(String peerDeviceId) async {
-    await _db.delete(
-      'sync_peers',
-      where: 'peer_device_id = ?',
-      whereArgs: [peerDeviceId],
-    );
-  }
-
-  /// Every settings row, as stored.
-  Future<Map<String, String>> getAllSettings() async {
-    final rows = await _db.query('settings');
-    return {
-      for (final row in rows) row['key'] as String: row['value'] as String,
-    };
-  }
-
-  /// The eight settings seeded at schema v10.
-  Future<SyncSettings> getSyncSettings() async {
-    final rows = await _db.query('settings');
-    final values = <String, String>{
-      for (final row in rows) row['key'] as String: row['value'] as String,
-    };
-    return SyncSettings.fromSettingsMap(values);
-  }
-
-  Future<void> setSyncSettings(
-    SyncSettings settings, {
-    DatabaseExecutor? executor,
-  }) async {
-    final target = executor ?? _db;
-    for (final entry in settings.toSettingsMap().entries) {
-      await target.insert('settings', {
-        'key': entry.key,
-        'value': entry.value,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
-  }
-
-  /// The current `log_epoch`. A client that sees an unfamiliar value replays
-  /// from `seq = 0`.
+  /// The epoch that scopes watch action ids. A restore renews it so actions
+  /// from the old store are not mistaken for ones already applied.
   Future<String> getLogEpoch() async =>
       await getSetting(SyncSettingKeys.logEpoch) ?? '';
 

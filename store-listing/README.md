@@ -71,5 +71,5 @@ OPEN EXPORT
 
 Continuous CSV export in a common 8-column layout, written atomically, so other apps can read it. Times stay in each Record's own zone.
 
-Tempo is for Android, macOS, and Wear OS.
+Tempo is for Android and Wear OS.
 ```

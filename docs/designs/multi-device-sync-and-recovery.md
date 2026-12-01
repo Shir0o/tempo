@@ -1,8 +1,9 @@
 # Multi-Device Replication and Recovery
 
 - **Author:** Tempo maintainers
-- **Status:** Draft
+- **Status:** Superseded
 - **Date:** 2026-11-05
+- **Superseded by:** [`docs/adr/0001-retire-macos-app-and-peer-sync.md`](../adr/0001-retire-macos-app-and-peer-sync.md) (2026-11-30). The macOS app and peer replication were removed; the phone remains the single writer and watch actions still use `processed_intents`.
 
 ## Overview
 

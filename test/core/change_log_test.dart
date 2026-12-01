@@ -100,7 +100,7 @@ void main() {
   });
 
   group('Schema v10 seeding', () {
-    test('a fresh install has the replication tables and settings', () async {
+    test('a fresh install has the compatibility tables and settings', () async {
       final db = await TempoDatabase.openInMemory();
       addTearDown(db.close);
 
@@ -117,20 +117,24 @@ void main() {
         ]),
       );
 
-      final settings = await db.getSyncSettings();
-      expect(settings.storeId, isNotEmpty);
-      expect(settings.deviceId, isNotEmpty);
-      expect(settings.logEpoch, isNotEmpty);
+      final storeId = await db.getSetting(SyncSettingKeys.storeId);
+      final deviceId = await db.getSetting('device_id');
+      final logEpoch = await db.getSetting(SyncSettingKeys.logEpoch);
+      expect(storeId, isNotEmpty);
+      expect(deviceId, isNotEmpty);
+      expect(logEpoch, isNotEmpty);
       expect(
-        {settings.storeId, settings.deviceId, settings.logEpoch}.length,
+        {storeId, deviceId, logEpoch}.length,
         3,
         reason: 'store, device, and log epoch are distinct ids',
       );
-      expect(settings.backupEnabled, isFalse);
-      expect(settings.backupDestination, isEmpty);
-      expect(settings.backupGenerations, 5);
-      expect(settings.exportRedactComments, isFalse);
-      expect(settings.replicateEnabled, isFalse);
+      expect(await db.getSetting(SyncSettingKeys.backupEnabled), 'false');
+      expect(await db.getSetting(SyncSettingKeys.backupDestination), isEmpty);
+      expect(await db.getSetting(SyncSettingKeys.backupGenerations), '5');
+      expect(
+        await db.getSetting(SyncSettingKeys.exportRedactComments),
+        'false',
+      );
     });
 
     test('the v9 to v10 backfill covers every Record, Activity, Category, Tag, '
@@ -187,9 +191,9 @@ void main() {
       await before.setLap(lap);
       final storedActivity = await before.getActivityById(activity.id);
       final storedRecord = await before.getRecordById(record.id);
-      final storeIdBefore = (await before.getSyncSettings()).storeId;
+      final storeIdBefore = (await before.getSetting(SyncSettingKeys.storeId));
 
-      // Put the store back to the v9 shape: no replication tables, and a
+      // Put the store back to the v9 shape: no compatibility tables, and a
       // user_version that makes the next open run the v9 -> v10 migration.
       for (final table in [
         'changes',
@@ -247,7 +251,7 @@ void main() {
       expect(lapChange.lap, equals(lap));
 
       // The migration keeps the store id it was seeded with.
-      expect((await db.getSyncSettings()).storeId, storeIdBefore);
+      expect((await db.getSetting(SyncSettingKeys.storeId)), storeIdBefore);
     });
   });
 
@@ -323,31 +327,5 @@ void main() {
         expect(await db.db.query('watch_watermarks'), hasLength(1));
       },
     );
-
-    test('peers are stored and removed by device id', () async {
-      await db.upsertPeer(
-        const SyncPeer(
-          peerDeviceId: 'peer-1',
-          storeId: 'store-1',
-          host: '192.168.1.20:8787',
-          lastSeenEpochMs: 100,
-        ),
-      );
-      await db.upsertPeer(
-        const SyncPeer(
-          peerDeviceId: 'peer-1',
-          storeId: 'store-1',
-          host: '192.168.1.21:8787',
-          lastSeenEpochMs: 200,
-        ),
-      );
-
-      final peers = await db.getPeers();
-      expect(peers, hasLength(1));
-      expect(peers.single.host, '192.168.1.21:8787');
-
-      await db.deletePeer('peer-1');
-      expect(await db.getPeers(), isEmpty);
-    });
   });
 }

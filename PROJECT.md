@@ -4,7 +4,7 @@
 
 ## Context
 
-- **Tempo**: A private, offline-first multi-platform time tracker for Android, macOS, and Pixel Watch (Wear OS).
+- **Tempo**: A private, offline-first time tracker for Android and Pixel Watch (Wear OS).
 - **Core Integrations**: Live continuous atomic CSV export for BNPB (`Time track` folder), local stdio Model Context Protocol (MCP) server for Claude/Gemini, and Google Play Services Wearable Data Layer (`DataClient`).
 - **Domain Models & Glossary**: [CONTEXT.md](CONTEXT.md). Use exact domain vocabulary (`Activity`, `Record`, `ActiveTimer`, `Tag`, `QuickLog`, `UndoGraceWindow`, `GuardedStop`, `HeartbeatCheckpoint`, `Tombstone`, `PIISanitizer`).
 - **Product Specification**: [PRODUCT.md](PRODUCT.md).

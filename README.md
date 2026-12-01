@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A private, offline-first record of the whole day — every day, from local midnight to local midnight — for Android, macOS, and Pixel Watch (Wear OS). An open **Lap** always runs, and you label what it was after the fact. Labeling closes the Lap as a **Record** and opens the next one in the same instant, so every moment of the day belongs to exactly one Record or the open Lap.
+A private, offline-first record of the whole day — every day, from local midnight to local midnight — for Android and Pixel Watch (Wear OS). An open **Lap** always runs, and you label what it was after the fact. Labeling closes the Lap as a **Record** and opens the next one in the same instant, so every moment of the day belongs to exactly one Record or the open Lap.
 
 Tempo describes how a day was spent, without judging it.
 
@@ -32,12 +32,6 @@ Tempo describes how a day was spent, without judging it.
 - **History editing**: open any Day to relabel Records, move Boundaries, split, merge, or turn a Record back into an Untracked Record.
 - **Quick Settings tile**: shows the Lap is running and labels it from the shade.
 
-### macOS
-
-- **Menu bar readout**: the status item shows the open Lap's elapsed time.
-- **Quick Popover**: number keys `1`–`9` label the open Lap, with Split and a 3-second undo bar.
-- **Deep links**: `tempo://start?activity=...` labels the open Lap and `tempo://split` marks a boundary, for Raycast, Shortcuts, and other automations.
-
 ### Ecosystem and other apps
 
 - **Continuous CSV export** (`tempo_records_automatic.csv`) in the common 8-column time-tracking layout (`activity name,time started,time ended,comment,categories,record tags,duration,duration minutes`), written with an atomic Write-Flush-Rename sequence and a 1,000 ms debounce.
@@ -54,7 +48,7 @@ Tempo describes how a day was spent, without judging it.
 
 ## 🛠 Tech Stack
 
-- **Mobile and desktop**: Flutter (Dart) across Android and macOS.
+- **Mobile**: Flutter (Dart) on Android.
 - **Pixel Watch companion**: native Jetpack Compose for Wear OS, ProtoLayout Tiles, and Watch Face Complications.
 - **Synchronization**: Google Play Services Wearable Data Layer (`DataClient` with `setUrgent()`) between phone and watch, plus private local and Google Drive export.
 - **Storage**: local SQLite with monotonic UTC epoch arithmetic and IANA time zones on every Record.

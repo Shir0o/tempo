@@ -7,10 +7,6 @@ import '../../core/state/day_recorder.dart';
 import '../../core/state/record_commands.dart';
 import '../../core/state/today_order.dart';
 import '../../core/sync/google_drive_sync_service.dart';
-import '../../core/sync/intent_queue.dart';
-import '../../core/sync/peer_pairing.dart';
-import '../../core/sync/sync_client.dart';
-import '../../core/sync/sync_listener.dart';
 import '../../data/database/tempo_database.dart';
 import 'dashboard_view.dart';
 import 'history_view.dart';
@@ -18,30 +14,15 @@ import 'settings_view.dart';
 import 'stats_view.dart';
 import 'theme/tempo_theme.dart';
 
-/// Root Application Widget for Tempo across Android mobile and desktop surfaces.
+/// Root Application Widget for Tempo.
 class TempoApp extends StatefulWidget {
-  /// The phone's always-running Lap. Null on the Mac, which reads the Lap from
-  /// the replica instead and never opens one of its own.
+  /// The phone's always-running Lap.
   final DayRecorder? dayRecorder;
 
   final TempoDatabase database;
 
-  /// The one seam every write path uses: [PhoneRecordCommands] on the phone,
-  /// [RemoteRecordCommands] on the Mac's replica.
+  /// The one seam every write path uses: [PhoneRecordCommands].
   final RecordCommands commands;
-
-  /// The Mac's queue of proposed mutations, so the Day can show pending and
-  /// rejected proposals in place. Derived from [commands] when omitted.
-  final IntentQueue? intentQueue;
-
-  /// The Mac's replication client and pairing, for the Sync section of
-  /// Settings. Null on the phone.
-  final SyncClient? syncClient;
-  final PeerPairing? pairing;
-
-  /// The phone's replication listener, which serves the Mac and creates the
-  /// pairing code. Null on the Mac.
-  final SyncListener? syncListener;
 
   final GoogleDriveSyncService? syncService;
   final BackupService? backupService;
@@ -50,7 +31,7 @@ class TempoApp extends StatefulWidget {
   /// Android-only Activity filter capability.
   final bool showActivityFilter;
 
-  /// Platform speech seam; null on the Mac and in tests.
+  /// Platform speech seam; null in tests.
   final SpeechInput? speechInput;
 
   const TempoApp({
@@ -58,10 +39,6 @@ class TempoApp extends StatefulWidget {
     this.dayRecorder,
     required this.database,
     required this.commands,
-    this.intentQueue,
-    this.syncClient,
-    this.pairing,
-    this.syncListener,
     this.syncService,
     this.backupService,
     this.exportEngine,
@@ -125,10 +102,6 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   }
 
   Widget _buildHomeShell() {
-    final commands = widget.commands;
-    final intentQueue =
-        widget.intentQueue ??
-        (commands is RemoteRecordCommands ? commands.queue : null);
     final screens = [
       DashboardView(
         dayRecorder: widget.dayRecorder,
@@ -145,7 +118,6 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
         database: widget.database,
         dayRecorder: widget.dayRecorder,
         commands: widget.commands,
-        intentQueue: intentQueue,
       ),
       StatsView(database: widget.database, isActive: _currentTabIndex == 2),
       SettingsView(
@@ -154,9 +126,6 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
         syncService: widget.syncService,
         backupService: widget.backupService,
         exportEngine: widget.exportEngine,
-        syncClient: widget.syncClient,
-        syncListener: widget.syncListener,
-        pairing: widget.pairing,
         todayOrder: _todayOrder,
         catalogRevision: _catalogRevision,
       ),

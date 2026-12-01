@@ -48,7 +48,7 @@ All core processing remains strictly local, deterministic, and privacy-preservin
 *   **No Autonomous / Background Logging**: The engine never closes, splits, or labels an interval without an explicit physical tap from the user.
 *   **No Productivity / Focus / Habit Framing**: The UI and copy will not display evaluative nudges, streaks, badges, or judgmental copy ("Time to get back to work!").
 *   **No Cloud Sync or External ML Models**: No data is transmitted off-device; no heavy neural network weights or LLM embedding dependencies.
-*   **No Passive App Sniffing (YAGNI)**: Background OS app sniffing (e.g., Android `PACKAGE_USAGE_STATS`, macOS accessibility window watching) is out of scope to avoid battery drain, permission friction, and surveillance framing.
+*   **No Passive App Sniffing (YAGNI)**: Background OS app sniffing (e.g., Android `PACKAGE_USAGE_STATS`) is out of scope to avoid battery drain, permission friction, and surveillance framing.
 
 ## Open Questions
 
@@ -67,7 +67,7 @@ All core processing remains strictly local, deterministic, and privacy-preservin
 *   **Then**: The tile displays the top 3 contextual suggestions (e.g., "Dinner", "Shower", "Transit") as compact circular icon/chip buttons. Tapping "Shower" flashes visual confirmation, triggers haptic feedback, labels the open interval, and immediately terminates the watch Activity (`finish()`).
 
 ### CUJ 3: Today Dashboard with Preserved Muscle Memory
-*   **Given**: The user opens the Tempo app on macOS or Android to label their afternoon time.
+*   **Given**: The user opens the Tempo app on Android to label their afternoon time.
 *   **When**: The Dashboard renders the Today view.
 *   **Then**: A fixed-height "Suggested" row at the top displays the top 4 candidate chips. Below it, the standard 3-column category grid remains in its exact, familiar order with category colors and emoji icons matching. If no suggestions exist (cold start), the row collapses cleanly.
 

@@ -59,9 +59,9 @@ class BackupVerificationException extends BackupDestinationException {
 /// `manifest.json` beside it. Temp files go under `<destination>/tempo/.tmp/`.
 ///
 /// Two implementations exist because the platforms differ: a filesystem folder
-/// on macOS renames atomically, while Android's Storage Access Framework has
-/// no atomic rename, so a promotion copies and then verifies the destination
-/// hash before the generation may be recorded as valid.
+/// renames atomically, while Android's Storage Access Framework has no atomic
+/// rename, so a promotion copies and then verifies the destination hash before
+/// the generation may be recorded as valid.
 abstract class BackupDestination {
   /// What to persist in the `backup_destination` setting. A filesystem path or
   /// a SAF tree URI.
@@ -122,8 +122,9 @@ abstract class BackupDestination {
   Future<void> delete(String relativePath);
 }
 
-/// A folder on the filesystem, used on macOS and desktop. `rename()` within
-/// one volume is atomic, so a generation appears complete or not at all.
+/// A folder on the filesystem, used on non-Android platforms and in tests.
+/// `rename()` within one volume is atomic, so a generation appears complete or
+/// not at all.
 class FilesystemBackupDestination implements BackupDestination {
   final String rootPath;
 
@@ -151,8 +152,7 @@ class FilesystemBackupDestination implements BackupDestination {
   bool get isOwnStorage => _isOwnStorage(rootPath, ownStorageRoots);
 
   @override
-  bool get isCloudSynced =>
-      looksCloudSynced(rootPath, mountSource: macosMountSource(rootPath));
+  bool get isCloudSynced => looksCloudSynced(rootPath);
 
   @override
   Future<bool> reopen() async {
@@ -279,8 +279,8 @@ class FilesystemBackupDestination implements BackupDestination {
 }
 
 /// Known user-visible sync roots. A filesystem mount point alone cannot name a
-/// provider, so the provider's own folder is the reliable macOS signal; a
-/// network volume counts too, because the folder then leaves the machine.
+/// provider, so the provider's own folder is the reliable signal; a network
+/// volume counts too, because the folder then leaves the machine.
 bool looksCloudSynced(String path, {String? mountSource}) {
   final normalized = path.replaceAll('\\', '/').toLowerCase();
   if (mountSource != null) {
@@ -306,21 +306,6 @@ bool looksCloudSynced(String path, {String? mountSource}) {
     '/sync.com',
   ];
   return providerMarkers.any(normalized.contains);
-}
-
-/// The macOS mount source of [path], used to spot network volumes. Null when
-/// the probe is unavailable, in which case the path heuristic decides.
-String? macosMountSource(String path) {
-  if (kIsWeb || !Platform.isMacOS) return null;
-  try {
-    final result = Process.runSync('df', ['-P', path]);
-    if (result.exitCode != 0) return null;
-    final lines = (result.stdout as String).trim().split('\n');
-    if (lines.length < 2) return null;
-    return lines[1].split(RegExp(r'\s+')).first;
-  } catch (_) {
-    return null;
-  }
 }
 
 /// The tree a SAF picker returned, with the provider that owns it.

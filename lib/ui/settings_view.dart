@@ -15,15 +15,8 @@ import '../../core/state/suggestion_feedback.dart';
 import '../../core/state/suggestion_impressions.dart';
 import '../../core/state/today_order.dart';
 import '../../core/sync/google_drive_sync_service.dart';
-import '../../core/sync/intent_queue.dart';
-import '../../core/sync/peer_pairing.dart';
-import '../../core/sync/replica_applier.dart';
-import '../../core/sync/sync_client.dart';
-import '../../core/sync/sync_listener.dart';
 import '../../data/database/tempo_database.dart';
 import '../../data/models/models.dart';
-import '../../data/models/sync_change.dart';
-import '../desktop/pairing_view.dart';
 import 'activity_manager_view.dart';
 import 'category_manager_view.dart';
 import 'helpers/ui_helpers.dart';
@@ -32,24 +25,13 @@ import 'tag_manager_view.dart';
 import 'theme/tempo_theme.dart';
 
 /// Settings screen for the CSV export to Google Drive, automatic backup and
-/// restore, replication diagnostics, imports, and activity customization.
+/// restore, imports, and activity customization.
 class SettingsView extends StatefulWidget {
   final TempoDatabase database;
   final DayRecorder? dayRecorder;
   final GoogleDriveSyncService? syncService;
   final BackupService? backupService;
   final CsvExportEngine? exportEngine;
-
-  /// The Mac's replication client, for the Sync section's status, cursor and
-  /// intent counts. Null on the phone, which runs the listener instead.
-  final SyncClient? syncClient;
-
-  /// The phone's replication listener. Null on the Mac. When present, Settings
-  /// offers "Pair a device" and the replication switch drives the listener.
-  final SyncListener? syncListener;
-
-  /// The Mac's pairing, for disconnecting a client and revoking all.
-  final PeerPairing? pairing;
 
   /// The Today page's order, shared with the dashboard. Optional so previews and
   /// isolated tests can omit it.
@@ -65,9 +47,6 @@ class SettingsView extends StatefulWidget {
     this.syncService,
     this.backupService,
     this.exportEngine,
-    this.syncClient,
-    this.syncListener,
-    this.pairing,
     this.todayOrder,
     this.catalogRevision,
   });
@@ -96,14 +75,6 @@ class _SettingsViewState extends State<SettingsView> {
   int _keptGenerations = 0;
   bool _destinationUnreachable = false;
 
-  // Replication diagnostics, mirrored from the client and `sync_peers` so the
-  // Sync section renders without a store read on every frame.
-  List<SyncPeer> _peers = const [];
-  SyncClientStats? _syncStats;
-  bool _syncLoading = false;
-  bool _isReplica = false;
-  bool _replicateEnabled = false;
-
   /// Stored votes on suggestions, shown so they can be reset.
   int _feedbackCount = 0;
 
@@ -117,8 +88,6 @@ class _SettingsViewState extends State<SettingsView> {
     _loadFeedbackCount();
     _loadExportSettings();
     _loadBackupSettings();
-    _loadSyncDiagnostics();
-    widget.syncListener?.peersRevision.addListener(_onPeersChanged);
     widget.todayOrder?.addListener(_onTodayOrderChanged);
     // main() already starts this; the same attempt is shared. Redraw when it
     // resolves so the Drive card flips to Connected without a manual refresh.
@@ -135,7 +104,6 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   void dispose() {
-    widget.syncListener?.peersRevision.removeListener(_onPeersChanged);
     widget.todayOrder?.removeListener(_onTodayOrderChanged);
     _revision.dispose();
     super.dispose();
@@ -207,12 +175,6 @@ class _SettingsViewState extends State<SettingsView> {
     if (mounted) setState(() {});
   }
 
-  /// A Mac paired while this page was open: re-read the peers so it appears
-  /// without leaving Settings and coming back.
-  void _onPeersChanged() {
-    if (mounted) unawaited(_loadSyncDiagnostics());
-  }
-
   /// Tells the Today page that its catalog changed elsewhere.
   void _bumpCatalog() {
     final revision = widget.catalogRevision;
@@ -232,260 +194,6 @@ class _SettingsViewState extends State<SettingsView> {
         });
       }
     } catch (_) {}
-  }
-
-  Future<void> _loadSyncDiagnostics() async {
-    final client = widget.syncClient;
-    final pairing = widget.pairing;
-
-    if (mounted) setState(() => _syncLoading = true);
-    try {
-      final peers = await widget.database.getPeers();
-      final settings = await widget.database.getSyncSettings();
-      final replicaOf =
-          await widget.database.getSetting(
-            ReplicaApplier.replicaOfStoreIdKey,
-          ) ??
-          '';
-      // The Mac is always a replica, even before its first pull; detecting it
-      // by the platform is what lets Settings offer pairing on a fresh install.
-      final isReplica =
-          Platform.isMacOS ||
-          replicaOf.isNotEmpty ||
-          peers.isNotEmpty ||
-          client != null ||
-          pairing != null;
-
-      // The client owns the live status; a replica whose client was not handed
-      // in still reports the same counts from the same intents table.
-      final stats = client == null
-          ? (isReplica || pairing != null ? await _statsFromStore() : null)
-          : await client.stats();
-
-      if (!mounted) return;
-      setState(() {
-        _peers = peers;
-        _isReplica = isReplica || pairing != null || client != null;
-        _replicateEnabled = settings.replicateEnabled;
-        _syncStats = stats;
-        _syncLoading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _syncLoading = false);
-    }
-  }
-
-  /// The counters Settings shows when no [SyncClient] was handed in: the same
-  /// two sources the client reads, `applied_seq` and the intents table.
-  Future<SyncClientStats?> _statsFromStore() async {
-    var applied = 0;
-    var rejected = 0;
-    var pending = 0;
-    try {
-      final rows = await widget.database.db.rawQuery(
-        'SELECT status, COUNT(*) AS total FROM ${IntentQueue.table} '
-        'GROUP BY status',
-      );
-      for (final row in rows) {
-        final total = row['total'] as int? ?? 0;
-        switch (row['status']) {
-          case IntentQueue.appliedStatus:
-            applied = total;
-          case IntentQueue.rejectedStatus:
-            rejected = total;
-          case IntentQueue.pendingStatus:
-            pending = total;
-        }
-      }
-    } catch (_) {
-      // No intents table on a phone store; the counters stay at zero.
-    }
-
-    final appliedSeq =
-        int.tryParse(
-          await widget.database.getSetting(ReplicaApplier.appliedSeqKey) ?? '',
-        ) ??
-        0;
-
-    return SyncClientStats(
-      status: SyncClientStatus.idle,
-      appliedSeq: appliedSeq,
-      lastSuccessEpochMs: 0,
-      changesApplied: 0,
-      intentsApplied: applied,
-      intentsRejected: rejected,
-      intentsPending: pending,
-    );
-  }
-
-  /// Forgets one paired phone: its secret and its row, so it must pair again.
-  Future<void> _disconnectPeer(SyncPeer peer) async {
-    final pairing = widget.pairing;
-    if (pairing == null) return;
-    try {
-      await pairing.forget(peer.peerDeviceId, peerStoreId: peer.storeId);
-      await _loadSyncDiagnostics();
-      _setStatus('Disconnected from ${peer.host}.');
-    } catch (e) {
-      _setStatus('Could not disconnect: $e');
-    }
-  }
-
-  Future<void> _revokeAllPeers() async {
-    final pairing = widget.pairing;
-    if (pairing == null) return;
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        title: const Text('Revoke every paired device?'),
-        content: const Text('Each paired device must pair again.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dCtx).pop(false),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: TempoColors.inkMuted),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dCtx).pop(true),
-            child: const Text(
-              'Revoke all',
-              style: TextStyle(
-                color: TempoColors.ink,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-
-    try {
-      await pairing.revokeAll();
-      await _loadSyncDiagnostics();
-      _setStatus('Every paired device was revoked.');
-    } catch (e) {
-      _setStatus('Could not revoke the paired devices: $e');
-    }
-  }
-
-  /// The Mac's side: shows the code the phone scans and, once a phone answers,
-  /// exchanges at once so the replica starts filling.
-  Future<void> _openPairing() async {
-    final pairing = widget.pairing;
-    final client = widget.syncClient;
-    if (pairing == null || client == null) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MacPairingView(pairing: pairing, client: client),
-      ),
-    );
-    await _pullAfterPairing();
-  }
-
-  /// The phone's side: the listener must be bound and advertised before the
-  /// Mac's code can be scanned, so the Mac finds this phone immediately.
-  Future<void> _openPhonePairing() async {
-    final listener = widget.syncListener;
-    final pairing = widget.pairing;
-    if (listener == null || pairing == null) return;
-
-    setState(() => _isProcessing = true);
-    try {
-      // The Mac can only reach this phone while the listener runs, so pairing
-      // turns replication on instead of stopping the server after the scan.
-      await widget.database.setSetting(
-        SyncSettingKeys.replicateEnabled,
-        'true',
-      );
-      await listener.start();
-      if (!mounted) return;
-
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => PhonePairingView(pairing: pairing)),
-      );
-      await _loadSyncDiagnostics();
-    } catch (e) {
-      // A port already in use, or a listener that cannot bind, is the usual
-      // reason no code can be scanned; say which rather than staying silent.
-      _setStatus('Replication is not running: $e');
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
-    }
-  }
-
-  /// Called when the pairing page closes: turns replication on, exchanges once
-  /// if a phone answered, and reloads the rows. Closing without a scan pairs
-  /// nothing and must not claim that it did.
-  Future<void> _pullAfterPairing() async {
-    final client = widget.syncClient;
-    if (client == null) return;
-    try {
-      await client.enableReplication();
-    } catch (_) {
-      // The pull below still runs when a phone did answer; the switch reports
-      // the real state.
-    }
-    if ((await client.pairedPeerStores()).isNotEmpty) {
-      try {
-        await client.pull();
-        _setStatus('Paired. The first exchange is done.');
-      } catch (e) {
-        // Pairing is stored even when the phone is not answering yet; the
-        // client keeps trying, so this is a waiting message rather than a
-        // failure.
-        _setStatus(
-          'Paired on this Mac. Waiting for the phone: $e. '
-          'Keep Tempo open there, and allow Tempo under System Settings → '
-          'Privacy & Security → Local Network.',
-        );
-      }
-    }
-    await _loadSyncDiagnostics();
-  }
-
-  Future<void> _setReplicateEnabled(bool value) async {
-    setState(() => _replicateEnabled = value);
-    try {
-      await widget.database.setSetting(
-        SyncSettingKeys.replicateEnabled,
-        value ? 'true' : 'false',
-      );
-      // The flag gates both sides; hand it back to whichever service this
-      // device runs so the change takes effect without a restart.
-      final listener = widget.syncListener;
-      final client = widget.syncClient;
-      if (listener != null) {
-        await listener.applyReplicationSetting();
-      } else if (client != null) {
-        await client.applyReplicationSetting();
-      }
-      await _loadSyncDiagnostics();
-      if (!mounted) return;
-      if (!value) {
-        _setStatus('Replication is off.');
-      } else if (_peers.isEmpty) {
-        _setStatus('Replication is on. Waiting for a paired device.');
-      } else {
-        _setStatus('Replication is on.');
-      }
-    } catch (e) {
-      if (mounted) setState(() => _replicateEnabled = !value);
-      // Keep the store and the switch in agreement: a failure to start or stop
-      // must not leave the flag on while the service is not running.
-      try {
-        await widget.database.setSetting(
-          SyncSettingKeys.replicateEnabled,
-          value ? 'false' : 'true',
-        );
-      } catch (_) {
-        // The switch's own message already says the setting could not change.
-      }
-      _setStatus('Could not change replication: $e');
-    }
   }
 
   void _setStatus(String msg) {
@@ -1024,7 +732,6 @@ class _SettingsViewState extends State<SettingsView> {
     final active = _activities.where((a) => !a.isArchived).toList();
     final archivedCount = _activities.length - active.length;
     final hasExport = widget.syncService != null || widget.exportEngine != null;
-    final hasDevices = _isReplica || widget.syncListener != null;
 
     return Scaffold(
       backgroundColor: TempoColors.background,
@@ -1109,13 +816,6 @@ class _SettingsViewState extends State<SettingsView> {
                   opensPage: true,
                   onTap: () => _openPage('Backup', _buildBackupPage),
                 ),
-              if (hasDevices)
-                _SettingsRow(
-                  title: _devicesTitle,
-                  subtitle: _devicesSummary(),
-                  opensPage: true,
-                  onTap: () => _openPage(_devicesTitle, _buildDevicesPage),
-                ),
               _SettingsRow(
                 title: 'Import',
                 subtitle: 'Bring in records from a file',
@@ -1161,9 +861,6 @@ class _SettingsViewState extends State<SettingsView> {
       ? 'Spreadsheet export'
       : 'Spreadsheet in Drive';
 
-  String get _devicesTitle =>
-      widget.syncListener != null ? 'Mac & devices' : 'Phone & devices';
-
   String _exportSummary() {
     final service = widget.syncService;
     if (service == null) return 'Save your record as a spreadsheet';
@@ -1180,17 +877,6 @@ class _SettingsViewState extends State<SettingsView> {
     final last = _lastGeneration;
     if (last == null) return 'On · no backup yet';
     return 'On · ${_formatBackupTime(last.createdAtEpochMs)}';
-  }
-
-  String _devicesSummary() {
-    if (!_replicateEnabled) return 'Sync off';
-    if (_peers.isEmpty) return 'On · not paired yet';
-    if (widget.syncListener != null) {
-      return _peers.length == 1
-          ? '${_peers.first.host} · paired'
-          : '${_peers.length} devices paired';
-    }
-    return _syncStatusText();
   }
 
   static String _clock(DateTime at) =>
@@ -1294,97 +980,6 @@ class _SettingsViewState extends State<SettingsView> {
     ];
   }
 
-  /// The replication state for this device: the switch that gates it, the
-  /// paired devices, and on the Mac the cursor and intent counters one level
-  /// down.
-  List<Widget> _buildDevicesPage() {
-    final isPhone = widget.syncListener != null;
-
-    final pairedRows = <Widget>[
-      for (final peer in _peers)
-        _SettingsRow(
-          title: peer.host.isEmpty
-              ? 'store ${_shortStoreId(peer.storeId)}'
-              : peer.host,
-          subtitle:
-              'store ${_shortStoreId(peer.storeId)} · last seen '
-              '${_formatBackupTime(peer.lastSeenEpochMs)}',
-          trailing: widget.pairing == null
-              ? const SizedBox.shrink()
-              : _RowAction(
-                  label: 'Disconnect',
-                  onTap: _syncLoading ? null : () => _disconnectPeer(peer),
-                ),
-        ),
-      if (isPhone)
-        _SettingsRow(
-          title: _peers.isEmpty ? 'Pair a device' : 'Pair another device',
-          subtitle: 'Scan the code Tempo shows on the Mac',
-          onTap: widget.pairing == null || _isProcessing
-              ? null
-              : _openPhonePairing,
-        ),
-      if (!isPhone && _peers.isEmpty)
-        _SettingsRow(
-          title: 'Pair a phone',
-          subtitle: widget.pairing == null
-              ? 'Not paired yet'
-              : 'Show a code your phone scans once',
-          onTap: widget.pairing == null || widget.syncClient == null
-              ? null
-              : _openPairing,
-        ),
-      if (!isPhone && widget.pairing != null && _peers.isNotEmpty)
-        _SettingsRow(
-          title: 'Pair another phone',
-          subtitle: 'Show a code your phone scans once',
-          onTap: _syncLoading || widget.syncClient == null
-              ? null
-              : _openPairing,
-        ),
-    ];
-
-    final moreRows = <Widget>[
-      if (!isPhone)
-        _SettingsRow(
-          title: 'Technical details',
-          subtitle: 'Last exchange, cursor, queued changes',
-          opensPage: true,
-          onTap: () => _openPage('Technical details', _buildSyncDetailsPage),
-        ),
-      if (widget.pairing != null && _peers.isNotEmpty)
-        _SettingsRow(
-          title: 'Unpair every device',
-          subtitle: 'Each paired device must pair again',
-          onTap: _syncLoading ? null : _revokeAllPeers,
-        ),
-    ];
-
-    return [
-      _buildGroup([
-        _SettingsRow(
-          title: 'Sync with paired devices',
-          subtitle: _replicationSubtitle(isPhone),
-          trailing: Switch(
-            value: _replicateEnabled,
-            onChanged: _syncLoading || _isProcessing
-                ? null
-                : _setReplicateEnabled,
-          ),
-        ),
-      ]),
-      if (pairedRows.isNotEmpty) ...[
-        const SizedBox(height: 24),
-        _buildSectionHeader('PAIRED'),
-        _buildGroup(pairedRows),
-      ],
-      if (moreRows.isNotEmpty) ...[
-        const SizedBox(height: 24),
-        _buildGroup(moreRows),
-      ],
-    ];
-  }
-
   List<Widget> _buildImportPage() {
     return [
       _buildGroup([
@@ -1403,39 +998,6 @@ class _SettingsViewState extends State<SettingsView> {
           onTap: _isProcessing
               ? null
               : () => _handleImportFile(const ['backup']),
-        ),
-      ]),
-    ];
-  }
-
-  List<Widget> _buildSyncDetailsPage() {
-    final stats = _syncStats;
-    final appliedSeq = stats?.appliedSeq ?? 0;
-    final applied = stats?.intentsApplied ?? 0;
-    final rejected = stats?.intentsRejected ?? 0;
-    final pending = stats?.intentsPending ?? 0;
-    final lastExchange = stats == null || stats.lastSuccessEpochMs <= 0
-        ? 'No exchange yet'
-        : _formatBackupTime(stats.lastSuccessEpochMs);
-
-    return [
-      _buildGroup([
-        _SettingsRow(
-          title: 'Last exchange',
-          subtitle: lastExchange,
-          trailing: const SizedBox.shrink(),
-        ),
-        _SettingsRow(
-          title: 'Cursor',
-          subtitle: 'applied_seq $appliedSeq',
-          trailing: const SizedBox.shrink(),
-        ),
-        _SettingsRow(
-          title: 'Intents',
-          subtitle:
-              '$applied applied · $rejected rejected · '
-              '$pending pending',
-          trailing: const SizedBox.shrink(),
         ),
       ]),
     ];
@@ -1637,39 +1199,6 @@ class _SettingsViewState extends State<SettingsView> {
     ]);
   }
 
-  /// One line under the switch. The phone has no exchange status to report, so
-  /// it says whether it is serving and whether anyone is paired; the Mac keeps
-  /// the client's own status.
-  String _replicationSubtitle(bool isPhone) {
-    if (!_replicateEnabled) {
-      return isPhone
-          ? 'Off \u00b7 this phone does not serve the Mac'
-          : 'Off \u00b7 this Mac does not exchange with the phone';
-    }
-    if (_peers.isEmpty) return 'On \u00b7 waiting for a paired device';
-    if (isPhone) return 'On \u00b7 listening for paired devices';
-    return '${_syncStatusText()} \u00b7 runs while Tempo is open on the phone';
-  }
-
-  String _syncStatusText() {
-    switch (_syncStats?.status) {
-      case SyncClientStatus.syncing:
-        return 'Exchanging';
-      case SyncClientStatus.waitingForPhone:
-        return 'Waiting for the phone';
-      case SyncClientStatus.upToDate:
-        return 'Up to date with the phone';
-      case SyncClientStatus.failed:
-        return 'Last exchange failed';
-      case SyncClientStatus.idle:
-      case null:
-        return 'Not exchanging yet';
-    }
-  }
-
-  String _shortStoreId(String storeId) =>
-      storeId.length <= 8 ? storeId : storeId.substring(0, 8);
-
   /// A quiet line under the backup card for conditions the rows cannot state:
   /// a folder that looks cloud-synced, and a folder that no longer opens.
   Widget _buildBackupNote(String message, {required IconData icon}) {
@@ -1846,13 +1375,12 @@ class _SettingsPage extends StatelessWidget {
 /// labels the row's own tap.
 class _RowAction extends StatelessWidget {
   final String label;
-  final VoidCallback? onTap;
 
-  const _RowAction({required this.label, this.onTap});
+  const _RowAction({required this.label});
 
   @override
   Widget build(BuildContext context) {
-    final pill = Container(
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: ShapeDecoration(
         shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
@@ -1863,15 +1391,6 @@ class _RowAction extends StatelessWidget {
           color: Colors.white,
           fontWeight: FontWeight.w700,
         ),
-      ),
-    );
-    if (onTap == null) return pill;
-    return InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Center(widthFactor: 1, child: pill),
       ),
     );
   }

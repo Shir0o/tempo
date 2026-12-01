@@ -3,13 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- The ongoing Lap notification (Android 13+ asks at runtime). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- mDNS advertising of the sync listener needs multicast; no internet-only trick. -->
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
-    <!-- Settings states whether a paired device is reachable. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <!-- The phone scans the pairing code the Mac shows; mobile_scanner ships
-         this permission and asks for it when the scanner opens. -->
-    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="tempo"
         android:name="${applicationName}"

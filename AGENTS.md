@@ -117,7 +117,7 @@ Before introducing new features, enforce these gates:
 
 ## Context
 
-- **Tempo**: A private, offline-first, plain record of the whole day (midnight to midnight, every day) for Android, macOS, and Pixel Watch (Wear OS). An open Lap always runs and is labeled after the fact. No focus, work, productivity, goal, or streak framing anywhere — in copy, sample data, stats, or MCP.
+- **Tempo**: A private, offline-first, plain record of the whole day (midnight to midnight, every day) for Android and Pixel Watch (Wear OS). An open Lap always runs and is labeled after the fact. No focus, work, productivity, goal, or streak framing anywhere — in copy, sample data, stats, or MCP.
 - **Core Integrations**: Live continuous atomic CSV export for BNPB (`Time track` folder), local stdio Model Context Protocol (MCP) server for Claude/Gemini, and Google Play Services Wearable Data Layer (`DataClient`).
 - **Domain Models & Glossary**: [CONTEXT.md](CONTEXT.md). Use exact domain vocabulary (`Day`, `Activity`, `Record`, `Lap`, `Untracked Record`, `Split`, `Boundary`, `MidnightSplit`, `Tag`, `QuickLog`, `UndoGraceWindow`, `Tombstone`, `PIISanitizer`).
 - **Product Specification**: [PRODUCT.md](PRODUCT.md).

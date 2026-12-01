@@ -4,8 +4,13 @@ A locked product and technical architecture specification (`PRODUCT.md`, `CONTEX
 
 ## Notes
 
+> **Retired 2026-11-30:** the macOS app (Phase 3, decision 05) and peer
+> replication were removed. See
+> [`docs/adr/0001-retire-macos-app-and-peer-sync.md`](../../docs/adr/0001-retire-macos-app-and-peer-sync.md).
+> The decision entries below are kept as history.
+
 - Domain: Offline-first multi-platform time tracking with Simple Time Tracker parity, frictionless 1-tap logging, Wear OS tiles/complications, peer app interoperability (`bnpb`, `ActivityWatchSync`, `workout-planner`), and private AI analytics via MCP.
-- Platforms: Flutter (Android & macOS) + Native Jetpack Compose for Wear OS (Pixel Watch) + Local stdio MCP server (macOS).
+- Platforms: Flutter (Android) + Native Jetpack Compose for Wear OS (Pixel Watch) + Local stdio MCP server (macOS).
 - Standing preferences: 100% private and local-first, zero mandatory cloud accounts, live continuous CSV export for `bnpb`, deterministic PII sanitization for LLM queries.
 - Skills to consult: `wayfinder`, `domain-modeling`, `grilling`, `research`.
 

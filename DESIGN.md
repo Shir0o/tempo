@@ -186,7 +186,7 @@ Dusk #9AA5C8, Lilac #C3A6FF, Yolk #FFC94A, Mint #5EE6D0, Lime #C6F432, Rose #FF8
 
 Phone screens use a 16px side gutter with 8px gaps between blocks and rows; cards pad 16px. The Today grid is three equal square columns. History is a two-column timeline: a 48px time gutter and the Record blocks. Every screen that shows a day shows its 00–24 strip, scaled to that Day's real length (21–27h on travel and DST days), with a white tick where the zone changed.
 
-Bottom navigation: Today · History · Totals · Settings. The macOS popover is a 360px column: Lap panel, search, numbered list, undo bar. The watch uses a single centred column on a round face.
+Bottom navigation: Today · History · Totals · Settings. The watch uses a single centred column on a round face.
 
 ## Elevation & Depth
 
@@ -197,12 +197,12 @@ Flat, tonal only. No shadows anywhere. Depth reads from material: paper on Night
 
 ## Shapes
 
-Big, friendly radii. Activity blocks 20px, cards 24px, the Lap panel's lower corners and sheets 28px, rows 16px, colour swatches 12px, key badges 6px. Every button is a full pill. Outline buttons use a 2px ink border on paper or a 1px Hairline border on Night.
+Big, friendly radii. Activity blocks 20px, cards 24px, the Lap panel's lower corners and sheets 28px, rows 16px, colour swatches 12px. Every button is a full pill. Outline buttons use a 2px ink border on paper or a 1px Hairline border on Night.
 
 ## Components
 
 ### Buttons
-- **Shape:** full pill (999px), 52px tall on phone, 44px in cards, 38px in the popover.
+- **Shape:** full pill (999px), 52px tall on phone, 44px in cards.
 - **Primary:** ink fill, white text, 700 weight. On Night, the primary is white text on Night Card or lime for the single most important action.
 - **Outline:** transparent, 2px ink border on paper.
 - **Focus:** 2px lime focus ring offset 2px.
@@ -212,16 +212,16 @@ One component (`ActivityIcon`) draws an Activity's icon everywhere: a swatch in 
 
 ### Activity block
 - **Style:** square, Activity colour, 20px radius, ink text: today's total top-left (600, 13px), emoji above the name bottom-left, name (700, 16px).
-- **Behaviour:** tap labels the open Lap. In Activities, a key badge (ink, 22px, 6px radius) shows the Mac number shortcut.
+- **Behaviour:** tap labels the open Lap.
 
 ### Lap panel
-Hatched Ledger Paper with 28px lower corners: date and logged total, lap title, lap timer, the 00–24 strip, then two equal buttons for the last Activity: "Still <Activity>" (ink primary with an Activity-colour dot) and "<Activity> again" (outline). Split lives only in the History edit sheet, the watch and the Mac popover.
+Hatched Ledger Paper with 28px lower corners: date and logged total, lap title, lap timer, the 00–24 strip, then two equal buttons for the last Activity: "Still <Activity>" (ink primary with an Activity-colour dot) and "<Activity> again" (outline). Split lives only in the History edit sheet and the watch.
 
 ### Last logged row
 Under the Lap panel on Today, while the latest tracked Record ended today: a Night Card row (16px radius) with an Activity-colour bar, overline "LAST LOGGED", and the name with its range and duration, or with its note once it has one. A pill on the right opens the note sheet for that Record: "Add note" (paper fill, ink text) or "Edit note" (Hairline outline). This keeps a one-off note one tap away after the undo bar is gone.
 
 ### Day strip
-16px tall (10px in the popover), 4–8px radius. Records in Activity colours, Untracked hatched on Strip Track, the open Lap in ink, zone changes marked with a 2px tick. Always has a screen-reader label describing each span.
+16px tall, 4–8px radius. Records in Activity colours, Untracked hatched on Strip Track, the open Lap in ink, zone changes marked with a 2px tick. Always has a screen-reader label describing each span.
 
 ### Record block (History)
 Full-width, Activity colour, 16px radius, name left and duration right, optional note below in 12px, then one chip per tag: 22px pill in 12% ink with an 8px swatch in the tag's colour (3px radius) and the name at 600, 11px. Chips wrap and are display only; the block stays the tap target. Untracked blocks are hatched paper with an ink "What was it?" pill. The open Lap is a Night block with a 2px lime outline and a live timer.
