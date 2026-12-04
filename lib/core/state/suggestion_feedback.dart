@@ -134,11 +134,17 @@ Map<String, int> tagFeedbackNet(
 }
 
 /// Suggestion feedback, kept on this device as one JSON list in the
-/// `settings` table under [storageKey]. It is not synced or exported.
+/// `settings` table under [storageKey]. It travels in the SQLite database
+/// backup; it is not synced or included in the CSV export.
 class SuggestionFeedbackStore {
   const SuggestionFeedbackStore._();
 
   static const String storageKey = 'suggestion_feedback';
+
+  /// Monotonic marker bumped whenever the feedback list changes, so backup's
+  /// dirty check notices a vote-only write. The JSON itself is in [storageKey]
+  /// and therefore already travels in the database backup.
+  static const String revisionKey = 'suggestion_feedback_revision';
 
   /// The most entries kept. The oldest go first.
   static const int maxEntries = 800;
@@ -154,6 +160,20 @@ class SuggestionFeedbackStore {
     } on FormatException {
       return const [];
     }
+  }
+
+  /// Writes the feedback list and bumps [revisionKey] so a backup taken after
+  /// this point knows the store changed, even when no Record changed.
+  static Future<void> _write(
+    TempoDatabase database,
+    String stored,
+    int atEpochMs,
+  ) async {
+    await database.setSetting(storageKey, stored);
+    final previous =
+        int.tryParse(await database.getSetting(revisionKey) ?? '') ?? 0;
+    final next = atEpochMs > previous ? atEpochMs : previous + 1;
+    await database.setSetting(revisionKey, '$next');
   }
 
   /// Adds [feedback], dropping entries too old to count any more and the
@@ -174,9 +194,10 @@ class SuggestionFeedbackStore {
     final trimmed = kept.length > maxEntries
         ? kept.sublist(kept.length - maxEntries)
         : kept;
-    await database.setSetting(
-      storageKey,
+    await _write(
+      database,
       jsonEncode([for (final entry in trimmed) entry.toJson()]),
+      feedback.givenAtEpochMs,
     );
   }
 
@@ -261,9 +282,10 @@ class SuggestionFeedbackStore {
       for (final entry in await load(database))
         if (!(entry.vote.isExplicit && entry.recordId == recordId)) entry,
     ];
-    await database.setSetting(
-      storageKey,
+    await _write(
+      database,
       jsonEncode([for (final entry in kept) entry.toJson()]),
+      nowEpochMs,
     );
   }
 
@@ -321,7 +343,7 @@ class SuggestionFeedbackStore {
 
   /// Forgets all feedback.
   static Future<void> clear(TempoDatabase database) =>
-      database.setSetting(storageKey, '');
+      _write(database, '', DateTime.now().millisecondsSinceEpoch);
 
   /// Records [vote] on [activityId] as suggested for [targetEpochMs]: on a
   /// note suggestion when [people] is given. For [SuggestionVote.logged], pass

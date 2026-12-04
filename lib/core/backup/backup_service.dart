@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/database/store_lifecycle.dart';
 import '../../data/database/tempo_database.dart';
+import '../state/suggestion_feedback.dart';
 import 'backup_destination.dart';
 
 /// One entry of the destination manifest.
@@ -343,23 +344,38 @@ class BackupService {
   }
 
   /// The change-log head when the `changes` table exists, otherwise the newest
-  /// Record or Lap timestamp. The log lands in Stage 2; until then the marker
-  /// still notices edits.
+  /// Record or Lap timestamp. Suggestion feedback lives in `settings`, outside
+  /// both, so its revision is folded in too and a vote-only change still marks
+  /// the store dirty.
   Future<int> _currentMarker() async {
     final captured = await _captureChangeSeq();
-    if (captured.supported) return captured.seq;
-    final stampRows = await database.db.rawQuery(
-      'SELECT COALESCE(MAX(updated_at_epoch_ms), 0) AS stamp FROM records',
-    );
-    var marker = stampRows.first['stamp'] as int;
-    final lapRows = await database.db.query(
-      'lap',
-      columns: ['started_at_epoch_ms'],
-      where: 'id = 1',
+    var marker = captured.seq;
+    if (!captured.supported) {
+      final stampRows = await database.db.rawQuery(
+        'SELECT COALESCE(MAX(updated_at_epoch_ms), 0) AS stamp FROM records',
+      );
+      marker = stampRows.first['stamp'] as int;
+      final lapRows = await database.db.query(
+        'lap',
+        columns: ['started_at_epoch_ms'],
+        where: 'id = 1',
+        limit: 1,
+      );
+      if (lapRows.isNotEmpty) {
+        marker = max(marker, lapRows.first['started_at_epoch_ms'] as int);
+      }
+    }
+    final feedbackRows = await database.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [SuggestionFeedbackStore.revisionKey],
       limit: 1,
     );
-    if (lapRows.isNotEmpty) {
-      marker = max(marker, lapRows.first['started_at_epoch_ms'] as int);
+    if (feedbackRows.isNotEmpty) {
+      final revision =
+          int.tryParse(feedbackRows.first['value'] as String? ?? '') ?? 0;
+      marker = max(marker, revision);
     }
     return marker;
   }

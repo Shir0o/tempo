@@ -89,8 +89,8 @@ enough on its own to leave it out.
 Each vote is stored with the moment it was about: the Activity, the vote, when
 it was given, the open Lap's start and its zone, and the Activity before it.
 Votes live in the `settings` table as one JSON list under
-`suggestion_feedback`, like `today_activity_order`. No schema change. They stay
-on the device: not synced and not exported.
+`suggestion_feedback`, like `today_activity_order`. No schema change. They are
+included in the SQLite database backup, but are not synced or CSV-exported.
 Votes older than the 60-day history window are dropped on the next write, and
 at most 800 are kept.
 
