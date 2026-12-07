@@ -1353,14 +1353,21 @@ class _ActivityManagerViewState extends State<ActivityManagerView> {
         ),
         const SizedBox(width: 14),
         Expanded(
-          child: Text(
-            'Activities',
-            style: TempoText.screenTitle.copyWith(
-              color: Colors.white,
-              fontSize: 28,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Activities',
+              maxLines: 1,
+              softWrap: false,
+              style: TempoText.screenTitle.copyWith(
+                color: Colors.white,
+                fontSize: 28,
+              ),
             ),
           ),
         ),
+        const SizedBox(width: 10),
         Material(
           color: TempoColors.accent,
           shape: const StadiumBorder(),
@@ -1452,34 +1459,44 @@ class _EmojiToolRow extends StatelessWidget {
       label: '$label, $detail',
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, color: TempoColors.textMuted, size: 18),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TempoText.body.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Icon(icon, color: TempoColors.textMuted, size: 18),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TempoText.body.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        style: TempoText.label.copyWith(
+                          color: TempoColors.textMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Text(
-                detail,
-                style: TempoText.label.copyWith(
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
                   color: TempoColors.textMuted,
-                  fontWeight: FontWeight.w500,
                 ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: TempoColors.textMuted,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1514,63 +1531,77 @@ class _ActivityBlock extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Stack(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (meta.isNotEmpty)
-                  Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        meta,
-                        style: TempoText.overline.copyWith(
-                          color: TempoColors.inkMuted,
-                          fontSize: 10,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (meta.isNotEmpty)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              meta,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TempoText.overline.copyWith(
+                                color: TempoColors.inkMuted,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    if (meta.isNotEmpty && keyNumber != null)
+                      const SizedBox(width: 4),
+                    if (keyNumber != null)
+                      Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: TempoColors.ink,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '$keyNumber',
+                          style: TempoText.numeral.copyWith(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                if (keyNumber != null)
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: TempoColors.ink,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                  ],
+                ),
+                const Spacer(),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (ActivityIcon.has(activity)) ...[
+                      ActivityIcon.glyph(activity, size: 22),
+                      const SizedBox(height: 6),
+                    ],
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: Text(
-                        '$keyNumber',
-                        style: TempoText.numeral.copyWith(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.bottomLeft,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (ActivityIcon.has(activity)) ...[
-                        ActivityIcon.glyph(activity, size: 22),
-                        const SizedBox(height: 6),
-                      ],
-                      Text(
                         activity.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
                         style: TempoText.title.copyWith(
                           color: TempoColors.ink,
                           fontSize: 15,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),

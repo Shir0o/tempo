@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.27.1](https://github.com/Shir0o/tempo/compare/v1.27.0...v1.27.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ui:** fix activities layout at narrow width and 1.6x text scale ([#178](https://github.com/Shir0o/tempo/issues/178)) ([c2ef96d](https://github.com/Shir0o/tempo/commit/c2ef96db859f397aba23d307a86436d9edd52852))
+
+
+### Refactoring
+
+* retire macOS app and peer sync ([#176](https://github.com/Shir0o/tempo/issues/176)) ([634ae93](https://github.com/Shir0o/tempo/commit/634ae93ed2787f871d2f2155f6b967f484aeac27))
+
 ## [1.27.0](https://github.com/Shir0o/tempo/compare/v1.26.0...v1.27.0) (2026-11-29)
 
 
