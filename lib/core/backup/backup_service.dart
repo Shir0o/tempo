@@ -13,7 +13,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/database/store_lifecycle.dart';
 import '../../data/database/tempo_database.dart';
+import '../state/suggestion_feedback.dart';
 import 'backup_destination.dart';
+
+typedef _BackupMarker = ({int seq, int feedbackRevision});
 
 /// One entry of the destination manifest.
 class BackupGeneration {
@@ -202,7 +205,7 @@ class BackupService {
   Timer? _scheduler;
   bool _tickRunning = false;
   String? _storeId;
-  int? _lastSnapshotMarker;
+  _BackupMarker? _lastSnapshotMarker;
   DateTime? _lastLocalSnapshotAt;
   DateTime? _lastPromotionAt;
 
@@ -342,26 +345,47 @@ class BackupService {
     return last == null || marker != last;
   }
 
+  /// Test seam: exposes the same dirty decision the scheduler makes without
+  /// starting its timer.
+  @visibleForTesting
+  Future<bool> isDirtyForTesting() => _isDirty();
+
   /// The change-log head when the `changes` table exists, otherwise the newest
-  /// Record or Lap timestamp. The log lands in Stage 2; until then the marker
-  /// still notices edits.
-  Future<int> _currentMarker() async {
+  /// Record or Lap timestamp, plus the suggestion-feedback revision. The two
+  /// values stay separate: the feedback revision is an epoch timestamp and can
+  /// be larger than the change sequence, so folding them into one max would let
+  /// a later Record change hide behind a larger feedback revision.
+  Future<_BackupMarker> _currentMarker() async {
     final captured = await _captureChangeSeq();
-    if (captured.supported) return captured.seq;
-    final stampRows = await database.db.rawQuery(
-      'SELECT COALESCE(MAX(updated_at_epoch_ms), 0) AS stamp FROM records',
-    );
-    var marker = stampRows.first['stamp'] as int;
-    final lapRows = await database.db.query(
-      'lap',
-      columns: ['started_at_epoch_ms'],
-      where: 'id = 1',
+    var seq = captured.seq;
+    if (!captured.supported) {
+      final stampRows = await database.db.rawQuery(
+        'SELECT COALESCE(MAX(updated_at_epoch_ms), 0) AS stamp FROM records',
+      );
+      seq = stampRows.first['stamp'] as int;
+      final lapRows = await database.db.query(
+        'lap',
+        columns: ['started_at_epoch_ms'],
+        where: 'id = 1',
+        limit: 1,
+      );
+      if (lapRows.isNotEmpty) {
+        seq = max(seq, lapRows.first['started_at_epoch_ms'] as int);
+      }
+    }
+    var feedbackRevision = 0;
+    final feedbackRows = await database.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [SuggestionFeedbackStore.revisionKey],
       limit: 1,
     );
-    if (lapRows.isNotEmpty) {
-      marker = max(marker, lapRows.first['started_at_epoch_ms'] as int);
+    if (feedbackRows.isNotEmpty) {
+      feedbackRevision =
+          int.tryParse(feedbackRows.first['value'] as String? ?? '') ?? 0;
     }
-    return marker;
+    return (seq: seq, feedbackRevision: feedbackRevision);
   }
 
   // ---------------------------------------------------------------------------
@@ -383,6 +407,11 @@ class BackupService {
       final hook = beforeSnapshotCopy;
       if (hook != null) await hook();
 
+      // Capture the marker before the copy (and its awaited hash/verify steps):
+      // a vote that lands after this point must leave the store dirty, because
+      // the copied database may not contain it.
+      final copiedMarker = await _currentMarker();
+
       await _copyStoreTo(temp);
 
       final bytes = await temp.length();
@@ -395,7 +424,7 @@ class BackupService {
       final target = File(p.join(storeDirectory.path, fileName));
       await temp.rename(target.path);
 
-      _lastSnapshotMarker = await _currentMarker();
+      _lastSnapshotMarker = copiedMarker;
       _lastLocalSnapshotAt = createdAt;
       return BackupSnapshot(
         file: target,

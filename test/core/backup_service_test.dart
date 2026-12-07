@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/backup/backup_destination.dart';
 import 'package:tempo/core/backup/backup_service.dart';
+import 'package:tempo/core/state/suggestion_feedback.dart';
 import 'package:tempo/data/database/store_lifecycle.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
@@ -156,6 +157,78 @@ CREATE TABLE IF NOT EXISTS changes (
       } finally {
         await copy.close();
       }
+    });
+
+    test(
+      'a vote-only write is marked dirty and travels in the snapshot',
+      () async {
+        await SuggestionFeedbackStore.add(
+          database,
+          SuggestionFeedback(
+            activityId: 'work',
+            vote: SuggestionVote.good,
+            givenAtEpochMs: base,
+            targetEpochMs: base,
+            timezoneId: 'UTC',
+          ),
+        );
+
+        final snapshot = await buildService().snapshot();
+        final copy = await databaseFactoryFfi.openDatabase(
+          snapshot.file.path,
+          options: OpenDatabaseOptions(readOnly: true),
+        );
+        try {
+          final rows = await copy.query(
+            'settings',
+            columns: ['value'],
+            where: 'key = ?',
+            whereArgs: [SuggestionFeedbackStore.storageKey],
+          );
+          expect(rows.single['value'], contains('"activity":"work"'));
+        } finally {
+          await copy.close();
+        }
+      },
+    );
+
+    test('a Record change after a vote is still dirty', () async {
+      final service = buildService();
+      await SuggestionFeedbackStore.add(
+        database,
+        SuggestionFeedback(
+          activityId: 'work',
+          vote: SuggestionVote.good,
+          givenAtEpochMs: base,
+          targetEpochMs: base,
+          timezoneId: 'UTC',
+        ),
+      );
+      await service.snapshot();
+      expect(await service.isDirtyForTesting(), isFalse);
+
+      // The feedback revision is an epoch timestamp, larger than the change
+      // sequence. A later Record change must not hide behind it.
+      await insertChange('c1');
+      expect(await service.isDirtyForTesting(), isTrue);
+    });
+
+    test('a vote after a snapshot marks the store dirty', () async {
+      final service = buildService();
+      await service.snapshot();
+      expect(await service.isDirtyForTesting(), isFalse);
+
+      await SuggestionFeedbackStore.add(
+        database,
+        SuggestionFeedback(
+          activityId: 'work',
+          vote: SuggestionVote.good,
+          givenAtEpochMs: base + 1000,
+          targetEpochMs: base + 1000,
+          timezoneId: 'UTC',
+        ),
+      );
+      expect(await service.isDirtyForTesting(), isTrue);
     });
 
     test('checkpoint-and-copy fallback takes the store lock', () async {

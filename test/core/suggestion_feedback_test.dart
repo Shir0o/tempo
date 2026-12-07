@@ -270,6 +270,30 @@ void main() {
       expect(stored.first.activityId, 'n1');
     });
 
+    test('every write bumps the backup revision marker', () async {
+      expect(await db.getSetting(SuggestionFeedbackStore.revisionKey), isNull);
+
+      await SuggestionFeedbackStore.add(db, vote('work', SuggestionVote.good));
+      final first = int.parse(
+        (await db.getSetting(SuggestionFeedbackStore.revisionKey))!,
+      );
+
+      await SuggestionFeedbackStore.add(
+        db,
+        vote('commute', SuggestionVote.good),
+      );
+      final second = int.parse(
+        (await db.getSetting(SuggestionFeedbackStore.revisionKey))!,
+      );
+      expect(second, greaterThan(first));
+
+      await SuggestionFeedbackStore.clear(db);
+      final cleared = int.parse(
+        (await db.getSetting(SuggestionFeedbackStore.revisionKey))!,
+      );
+      expect(cleared, greaterThan(second));
+    });
+
     test('unreadable data reads as none, and clear forgets all', () async {
       await db.setSetting(SuggestionFeedbackStore.storageKey, 'not json');
       expect(await SuggestionFeedbackStore.load(db), isEmpty);
