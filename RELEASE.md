@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.2](https://github.com/Shir0o/tempo/compare/v1.27.1...v1.27.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **backup:** keep suggestion feedback in backups ([#179](https://github.com/Shir0o/tempo/issues/179)) ([4571997](https://github.com/Shir0o/tempo/commit/457199742b06cd53e345d79b9c9a2ae138e0ff14))
+
 ## [1.27.1](https://github.com/Shir0o/tempo/compare/v1.27.0...v1.27.1) (2026-12-02)
 
 
