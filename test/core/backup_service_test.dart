@@ -192,6 +192,45 @@ CREATE TABLE IF NOT EXISTS changes (
       },
     );
 
+    test('a Record change after a vote is still dirty', () async {
+      final service = buildService();
+      await SuggestionFeedbackStore.add(
+        database,
+        SuggestionFeedback(
+          activityId: 'work',
+          vote: SuggestionVote.good,
+          givenAtEpochMs: base,
+          targetEpochMs: base,
+          timezoneId: 'UTC',
+        ),
+      );
+      await service.snapshot();
+      expect(await service.isDirtyForTesting(), isFalse);
+
+      // The feedback revision is an epoch timestamp, larger than the change
+      // sequence. A later Record change must not hide behind it.
+      await insertChange('c1');
+      expect(await service.isDirtyForTesting(), isTrue);
+    });
+
+    test('a vote after a snapshot marks the store dirty', () async {
+      final service = buildService();
+      await service.snapshot();
+      expect(await service.isDirtyForTesting(), isFalse);
+
+      await SuggestionFeedbackStore.add(
+        database,
+        SuggestionFeedback(
+          activityId: 'work',
+          vote: SuggestionVote.good,
+          givenAtEpochMs: base + 1000,
+          targetEpochMs: base + 1000,
+          timezoneId: 'UTC',
+        ),
+      );
+      expect(await service.isDirtyForTesting(), isTrue);
+    });
+
     test('checkpoint-and-copy fallback takes the store lock', () async {
       await insertContiguousDay();
       await insertChange('c1');
