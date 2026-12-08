@@ -95,6 +95,64 @@ void main() {
       expect(next('Noe'), 'Rev 4');
     });
 
+    test('keeps two same-name reading streams apart by their notes', () {
+      final records = [
+        at(now - 5 * day, 'John 3 w/ Sam morning'),
+        at(now - 4 * day, 'John 4 w/ Sam morning'),
+        at(now - 3 * day, 'Acts 1 w/ Sam evening'),
+        at(now - 2 * day, 'Acts 2 w/ Sam evening'),
+      ];
+      expect(
+        suggestedReading(
+          records,
+          activityId: 'read',
+          firstPerson: 'Sam',
+          note: 'John 4 w/ Sam morning',
+          beforeEpochMs: now,
+        ),
+        'John 5',
+      );
+      expect(
+        suggestedReading(
+          records,
+          activityId: 'read',
+          firstPerson: 'Sam',
+          note: 'Acts 2 w/ Sam evening',
+          beforeEpochMs: now,
+        ),
+        'Acts 3',
+      );
+    });
+
+    test('keeps two books apart when the notes carry no extra words', () {
+      final records = [
+        at(now - 5 * day, 'John 3 w/ Sam'),
+        at(now - 4 * day, 'John 4 w/ Sam'),
+        at(now - 2 * day, 'Acts 1 w/ Sam'),
+        at(now - day, 'Acts 2 w/ Sam'),
+      ];
+      expect(
+        suggestedReading(
+          records,
+          activityId: 'read',
+          firstPerson: 'Sam',
+          note: 'John 4 w/ Sam',
+          beforeEpochMs: now,
+        ),
+        'John 5',
+      );
+      expect(
+        suggestedReading(
+          records,
+          activityId: 'read',
+          firstPerson: 'Sam',
+          note: 'Acts 2 w/ Sam',
+          beforeEpochMs: now,
+        ),
+        'Acts 3',
+      );
+    });
+
     test('with no Person, falls back to the Activity with no one named', () {
       final records = [
         at(now - 3 * day, 'Psalm 1'),
@@ -373,6 +431,15 @@ void main() {
       expect(note?.comment, 'John 6 w/ Sam at church');
     });
 
+    test('keeps two same-name notes on one Activity apart', () {
+      final note = match([
+        at(weeksBefore(2), 'John 3 w/ Sam morning'),
+        at(weeksBefore(2, minutes: 10), 'Acts 1 w/ Sam evening'),
+        at(weeksBefore(1), 'John 4 w/ Sam morning'),
+      ]);
+      expect(note?.comment, 'John 5 w/ Sam morning');
+    });
+
     test('with no Activity given, takes the best match of any Activity', () {
       final note = match([
         at(weeksBefore(3), 'Lesson 2 w/ Ana', activityId: 'piano'),
@@ -439,6 +506,21 @@ void main() {
           for (final c in combos(records, ['read'])) c.comment,
         ],
         ['Amos 7-8 w/ Sam, Matt', 'Rev 4 w/ Noe'],
+      );
+    });
+
+    test('keeps two same-name streams with different notes', () {
+      final records = [
+        at(target - 5 * day, 'John 2 w/ Sam morning'),
+        at(target - 4 * day, 'John 3 w/ Sam morning'),
+        at(target - 2 * day, 'Acts 1 w/ Sam evening'),
+        at(target - day, 'Acts 2 w/ Sam evening'),
+      ];
+      expect(
+        [
+          for (final c in combos(records, ['read'])) c.comment,
+        ],
+        ['Acts 3 w/ Sam evening', 'John 4 w/ Sam morning'],
       );
     });
 

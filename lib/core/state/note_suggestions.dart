@@ -29,19 +29,25 @@ class RecurringNote {
 /// that started before [beforeEpochMs]. The key is the Activity plus the
 /// reading group of [firstPerson] (any case): every Record of the Activity
 /// that names someone in that group, whoever came and in whatever order they
-/// were named. With no Person, the Activity's Records that name no one. Null
-/// when nothing matches or the latest reading has no number.
+/// were named. With no Person, the Activity's Records that name no one.
+///
+/// When [note] is given, only Records in the same reading stream are used:
+/// two same-named events with different trailing notes or Bible books do not
+/// feed each other's next reading. Null when nothing matches or the latest
+/// reading has no number.
 String? suggestedReading(
   Iterable<Record> records, {
   required String activityId,
   String? firstPerson,
+  String? note,
   required int beforeEpochMs,
 }) {
   final earlier = [
     for (final r in records)
       if (_counts(r) &&
           r.activityId == activityId &&
-          r.startedAtEpochMs < beforeEpochMs)
+          r.startedAtEpochMs < beforeEpochMs &&
+          (note == null || _sameNoteStream(r.comment, note)))
         r,
   ];
   final groups = _readingGroups(earlier);
@@ -136,6 +142,7 @@ RecurringNote? recurringNote(
       records,
       activityId: note.activityId!,
       firstPerson: people.first,
+      note: note.comment,
       beforeEpochMs: targetEpochMs,
     );
   } else {
@@ -162,9 +169,9 @@ RecurringNote? recurringNote(
 
 /// Up to [limit] combo suggestions for the Today row: the RecurringNote of
 /// any Activity first, then the latest Records of [activityIds] that name
-/// People, one per Activity and reading group (see [suggestedReading]), with
-/// the People of the group's latest Record. A combo offers its People and,
-/// when AutoAdvance finds one, the next reading.
+/// People, one per Activity, reading group and stream (see [suggestedReading]),
+/// with the People of the group's latest Record and its trailing note kept.
+/// A combo offers its People and, when AutoAdvance finds one, the next reading.
 List<RecurringNote> comboSuggestions(
   Iterable<Record> records, {
   required List<String> activityIds,
@@ -178,12 +185,16 @@ List<RecurringNote> comboSuggestions(
     for (final r in records)
       if (_counts(r) && r.startedAtEpochMs < targetEpochMs) r,
   ]);
-  // One combo per reading group, so a group whose attendance or name order
-  // changes from one meeting to the next still shows once.
-  String comboKey(String activityId, List<String> people) {
-    if (people.isEmpty) return '$activityId\n';
-    final first = _groupKey(activityId, people.first);
-    return groups[first] ?? first;
+  // One combo per reading group and stream, so a group whose attendance or
+  // name order changes still shows once, while two same-named events with
+  // different notes or books stay separate.
+  String comboKey(String activityId, String comment, List<String> people) {
+    final base = people.isEmpty
+        ? '$activityId\n'
+        : groups[_groupKey(activityId, people.first)] ??
+              _groupKey(activityId, people.first);
+    final stream = _streamOf(comment);
+    return '$base\n${stream.extra}\n${stream.book}';
   }
 
   final recurring = recurringNote(
@@ -193,7 +204,9 @@ List<RecurringNote> comboSuggestions(
   );
   if (recurring != null) {
     result.add(recurring);
-    seen.add(comboKey(recurring.activityId, recurring.people));
+    seen.add(
+      comboKey(recurring.activityId, recurring.comment, recurring.people),
+    );
   }
 
   final candidates = _latestFirstRecords([
@@ -206,17 +219,21 @@ List<RecurringNote> comboSuggestions(
   for (final r in candidates) {
     if (result.length >= limit) break;
     final people = peopleIn(r.comment);
-    if (people.isEmpty || !seen.add(comboKey(r.activityId!, people))) continue;
+    if (people.isEmpty ||
+        !seen.add(comboKey(r.activityId!, r.comment, people))) {
+      continue;
+    }
     final reading = suggestedReading(
       records,
       activityId: r.activityId!,
       firstPerson: people.first,
+      note: r.comment,
       beforeEpochMs: targetEpochMs,
     );
     result.add(
       RecurringNote(
         activityId: r.activityId!,
-        comment: withPeople(reading ?? '', people),
+        comment: withPeople(_withReading(r.comment, reading ?? ''), people),
         people: people,
       ),
     );
@@ -266,18 +283,58 @@ String? _firstPerson(String comment) {
   return people.isEmpty ? null : people.first.toLowerCase();
 }
 
-/// What makes two notes "the same" for a RecurringNote: the People named, or
-/// for a note that names no one, its text with numbers blanked.
+/// What makes two notes "the same" for a RecurringNote: the whole note with
+/// numbers blanked. Different books, plans or trailing words are different
+/// notes even when they name the same People, so two same-named events with
+/// separate Bible-reading streams never feed each other.
 String _noteKey(String comment) {
-  final people = peopleIn(comment);
-  if (people.isNotEmpty) {
-    return 'w/ ${people.map((p) => p.toLowerCase()).join(', ')}';
-  }
   return comment
       .trim()
       .toLowerCase()
       .replaceAll(RegExp(r'\d+'), '#')
       .replaceAll(RegExp(r'\s+'), ' ');
+}
+
+/// The part of a note that separates two streams of the same Activity: the
+/// trailing words (for example a plan name), or, when there are none, the
+/// Bible book being read.
+class _NoteStream {
+  final String extra;
+  final String book;
+
+  const _NoteStream(this.extra, this.book);
+}
+
+String _normalizeStreamText(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+_NoteStream _streamOf(String comment) {
+  final split = splitComment(comment);
+  final extra = _normalizeStreamText(split.extra);
+  final book = RegExp(
+    r'^\s*((?:[1-3]\s*)?[\p{L}.]+)',
+    unicode: true,
+  ).firstMatch(split.reading);
+  return _NoteStream(
+    extra,
+    book == null ? '' : _normalizeStreamText(book.group(1)!),
+  );
+}
+
+/// Whether [candidate] belongs to the same stream as [target]. A note with
+/// trailing words owns that stream; an otherwise unmarked record is generic
+/// and may fill in, but only in the same Bible book. A note without trailing
+/// words stays in its book, so two books read side by side do not cross.
+bool _sameNoteStream(String candidate, String target) {
+  final c = _streamOf(candidate);
+  final t = _streamOf(target);
+  if (t.extra.isNotEmpty) {
+    if (c.extra == t.extra) return true;
+    if (c.extra.isNotEmpty) return false;
+    return t.book.isEmpty || c.book.isEmpty || c.book == t.book;
+  }
+  if (c.extra.isNotEmpty) return false;
+  return t.book.isEmpty || c.book.isEmpty || c.book == t.book;
 }
 
 List<Record> _latestFirstRecords(List<Record> records) =>
