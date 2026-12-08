@@ -71,21 +71,36 @@ class _HistoryViewState extends State<HistoryView> {
     super.initState();
     _loadData();
     widget.dayRecorder?.lapListenable.addListener(_onLapChanged);
+    widget.dayRecorder?.recordsRevision.addListener(_onRecordsChanged);
   }
 
   @override
   void dispose() {
     widget.dayRecorder?.lapListenable.removeListener(_onLapChanged);
+    widget.dayRecorder?.recordsRevision.removeListener(_onRecordsChanged);
     super.dispose();
   }
 
-  /// A new Lap means a Record was closed somewhere else; show it.
+  /// A new Lap means a Record was closed somewhere else; show it, keeping the
+  /// rows already on screen until the new ones land.
   void _onLapChanged() {
-    if (mounted) _loadData();
+    if (mounted) _loadData(showSpinner: false);
   }
 
-  Future<void> _loadData() async {
-    if (!_isLoading && mounted) {
+  /// A Record was written or edited without the Lap moving — a note from the
+  /// snackbar, a relabel, a watch intent. The rows are stale even though the
+  /// Lap is not, and the ones already on screen stay while the new ones load.
+  void _onRecordsChanged() {
+    if (mounted) _loadData(showSpinner: false);
+  }
+
+  /// Bumped by each load; a load that finishes after a newer one began read
+  /// older rows and is dropped.
+  int _loadGeneration = 0;
+
+  Future<void> _loadData({bool showSpinner = true}) async {
+    final generation = ++_loadGeneration;
+    if (showSpinner && !_isLoading && mounted) {
       setState(() => _isLoading = true);
     }
     try {
@@ -99,7 +114,7 @@ class _HistoryViewState extends State<HistoryView> {
       final tags = await widget.database.getAllTags();
       final categories = await widget.database.getCategories();
 
-      if (mounted) {
+      if (mounted && generation == _loadGeneration) {
         setState(() {
           _records = records;
           _activitiesMap = {for (final a in activities) a.id: a};
@@ -109,7 +124,9 @@ class _HistoryViewState extends State<HistoryView> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
