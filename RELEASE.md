@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.27.3](https://github.com/Shir0o/tempo/compare/v1.27.2...v1.27.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **history:** show a note written elsewhere without a manual refresh ([#185](https://github.com/Shir0o/tempo/issues/185)) ([ce502b4](https://github.com/Shir0o/tempo/commit/ce502b414ec740a26ddf67559c286f030250a070)), closes [#136](https://github.com/Shir0o/tempo/issues/136)
+* **suggestions:** keep same-named reading streams apart ([#183](https://github.com/Shir0o/tempo/issues/183)) ([8f58cd3](https://github.com/Shir0o/tempo/commit/8f58cd3f96b97c944a6da0247e89ffef61c085d1))
+
 ## [1.27.2](https://github.com/Shir0o/tempo/compare/v1.27.1...v1.27.2) (2026-12-07)
 
 
