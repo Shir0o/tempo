@@ -107,6 +107,43 @@ void main() {
   });
 
   test(
+    'every edit of a Record ticks recordsRevision without moving the Lap',
+    () async {
+      await recorder.initialize();
+      nowUtc += 600000;
+      final first = await recorder.label(sleep.id);
+      nowUtc += 600000;
+      final second = await recorder.label(meals.id);
+      final lap = recorder.lap;
+
+      Future<void> expectTick(Future<Object?> Function() edit) async {
+        final before = recorder.recordsRevision.value;
+        await edit();
+        expect(recorder.recordsRevision.value, greaterThan(before));
+      }
+
+      await expectTick(() => recorder.relabel(first.id, meals.id));
+      await expectTick(
+        () => recorder.annotate(first.id, comment: 'w/ Sam', tagIds: const []),
+      );
+      await expectTick(
+        () => recorder.adjustEdges(
+          first.id,
+          endEpochMs: first.endedAtEpochMs - 60000,
+        ),
+      );
+      final later = await recorder.splitRecord(
+        second.id,
+        second.startedAtEpochMs + 30000,
+      );
+      await expectTick(() => recorder.merge(second.id, later.id));
+      await expectTick(() => recorder.delete(second.id));
+
+      expect(recorder.lap, equals(lap));
+    },
+  );
+
+  test(
     'labeling closes exactly [lapStart, now) and opens the next Lap',
     () async {
       await recorder.initialize();

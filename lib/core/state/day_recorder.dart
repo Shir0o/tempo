@@ -331,6 +331,7 @@ class DayRecorder {
       await _updateRecordInTxn(txn, updated);
       await _appendRecordUpsert(txn, updated, now);
     });
+    _recordsWritten();
     await _requestExport();
     return updated;
   }
@@ -363,8 +364,16 @@ class DayRecorder {
       await _updateRecordInTxn(txn, updated);
       await _appendRecordUpsert(txn, updated, now);
     });
+    _recordsWritten();
     await _requestExport();
     return updated;
+  }
+
+  /// Ticks after a transaction wrote or removed Records without closing the
+  /// Lap, so every screen showing Records re-reads them. The Lap not moving
+  /// is the whole point of these edits, so [lapListenable] says nothing.
+  void _recordsWritten() {
+    if (!_isDisposed) _recordsRevision.value++;
   }
 
   /// [tagIds] plus the Contact Tag when [comment] names People after a
@@ -614,6 +623,7 @@ class DayRecorder {
 
     _lastOperation = null;
     if (updatedLap != null) _updateLap(updatedLap);
+    _recordsWritten();
     await _requestExport();
     return slices.first;
   }
@@ -656,6 +666,7 @@ class DayRecorder {
       await _appendRecordUpsert(txn, later, now);
     });
     _lastOperation = null;
+    _recordsWritten();
     await _requestExport();
     return later;
   }
@@ -712,6 +723,7 @@ class DayRecorder {
       await _appendRecordRemove(txn, later.id, now);
     });
     _lastOperation = null;
+    _recordsWritten();
     await _requestExport();
     return merged;
   }
@@ -735,6 +747,7 @@ class DayRecorder {
       await _appendRecordUpsert(txn, updated, now);
     });
     _lastOperation = null;
+    _recordsWritten();
     await _requestExport();
     return updated;
   }
@@ -782,6 +795,7 @@ class DayRecorder {
     });
 
     _updateLap(undo.previousLap);
+    _recordsWritten();
     await _requestExport();
     await _armMidnightTimer();
     return true;
@@ -831,6 +845,7 @@ class DayRecorder {
 
     _lastOperation = null;
     if (restoredLap != null) _updateLap(restoredLap);
+    _recordsWritten();
     await _requestExport();
     await _armMidnightTimer();
     return true;
@@ -1696,7 +1711,7 @@ class DayRecorder {
   }
 
   Future<void> _notifyRecordCommitted(Record record) async {
-    if (!_isDisposed) _recordsRevision.value++;
+    _recordsWritten();
     await _requestExport();
     if (onRecordCommitted != null) {
       await onRecordCommitted!(record);
