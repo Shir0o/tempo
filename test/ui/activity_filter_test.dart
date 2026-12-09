@@ -6,6 +6,7 @@ import 'package:tempo/core/state/day_recorder.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
 import 'package:tempo/ui/dashboard_view.dart';
+import 'package:tempo/ui/theme/tempo_theme.dart';
 
 class FakeSpeech implements SpeechInput {
   final String transcript;
@@ -174,6 +175,61 @@ void main() {
     );
     expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Manage Activities'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    recorder.dispose();
+    await db.close();
+  });
+
+  testWidgets('the filter sheet has one drag handle and a padded prompt', (
+    tester,
+  ) async {
+    final db = await seededDatabase();
+    final recorder = DayRecorder(database: db);
+    await recorder.initialize();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        // InkRipple needs no shader, which the test backend cannot load.
+        theme: buildTempoTheme().copyWith(
+          splashFactory: InkRipple.splashFactory,
+        ),
+        home: DashboardView(
+          dayRecorder: recorder,
+          database: db,
+          showActivityFilter: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await openFilter(tester);
+
+    final dragHandleBars = find.byWidgetPredicate((widget) {
+      return widget is Container &&
+          widget.constraints?.maxHeight == 4 &&
+          widget.decoration is BoxDecoration;
+    });
+    expect(dragHandleBars, findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            widget.properties.label == 'Dismiss',
+      ),
+      findsOneWidget,
+    );
+
+    final prompt = find.text('Type a name to narrow the list.');
+    expect(tester.widget<Text>(prompt).textAlign, TextAlign.center);
+    final promptPadding = find.ancestor(
+      of: prompt,
+      matching: find.byType(Padding),
+    );
+    expect(
+      tester.widget<Padding>(promptPadding.first).padding,
+      const EdgeInsets.symmetric(horizontal: 24),
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     recorder.dispose();

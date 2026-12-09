@@ -172,21 +172,10 @@ class _ActivityFilterSheetState extends State<_ActivityFilterSheet>
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: TempoColors.track,
-                borderRadius: BorderRadius.circular(TempoRadii.pill),
-              ),
-            ),
-          ),
           Text(
             'Find an Activity',
             style: TempoText.title.copyWith(
@@ -272,9 +261,13 @@ class _ActivityFilterSheetState extends State<_ActivityFilterSheet>
 
     if (!controller.hasQuery) {
       return Center(
-        child: Text(
-          'Type a name to narrow the list.',
-          style: TempoText.body.copyWith(color: TempoColors.ink),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            'Type a name to narrow the list.',
+            textAlign: TextAlign.center,
+            style: TempoText.body.copyWith(color: TempoColors.ink),
+          ),
         ),
       );
     }
