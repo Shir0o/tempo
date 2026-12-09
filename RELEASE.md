@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.4](https://github.com/Shir0o/tempo/compare/v1.27.3...v1.27.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** remove duplicate drag handle and pad filter sheet prompt ([#186](https://github.com/Shir0o/tempo/issues/186)) ([c133ef2](https://github.com/Shir0o/tempo/commit/c133ef210d5fb66ee5ebe9c171be654ebde1942d))
+
 ## [1.27.3](https://github.com/Shir0o/tempo/compare/v1.27.2...v1.27.3) (2026-12-08)
 
 
