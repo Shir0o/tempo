@@ -394,8 +394,9 @@ const int _tagFeedbackThreshold = 500000;
 /// From history: the Tags on at least half of the Activity's last four
 /// Records, counting only Records that name the same first Person when
 /// [people] is given. Tag feedback then drops a Tag the user keeps removing
-/// and adds one they keep adding. The Contact Tag follows [people], unless
-/// the user keeps removing it from this Activity.
+/// and adds one they keep adding. The Contact Tag follows [people] when a note
+/// names someone, can also be learned from history when records habitually
+/// carry it, and is dropped when the user keeps removing it from this Activity.
 List<String> suggestedTagIds(
   Iterable<Record> records, {
   required String activityId,
@@ -418,7 +419,9 @@ List<String> suggestedTagIds(
   final counts = <String, int>{};
   for (final r in latest) {
     for (final id in r.tagIds) {
-      if (id == contactTagId) continue;
+      // The Contact Tag can also be a habitual Tag on this Activity; let it
+      // be learned from history when the note names no one. When People are
+      // present it is appended below anyway, and dropped() still wins.
       counts.update(id, (value) => value + 1, ifAbsent: () => 1);
     }
   }

@@ -550,6 +550,25 @@ void main() {
       );
     });
 
+    test(
+      'learns a habitual Contact tag even when the suggestion names no one',
+      () {
+        final records = [
+          past(1, ['contact', 'home']),
+          past(2, ['contact', 'home']),
+        ];
+        expect(
+          suggestedTagIds(
+            records,
+            activityId: 'bible',
+            contactTagId: 'contact',
+            beforeEpochMs: target,
+          ),
+          ['contact', 'home'],
+        );
+      },
+    );
+
     test('Tag feedback drops a removed Tag and adds an added one', () {
       final records = [
         past(1, ['home']),
