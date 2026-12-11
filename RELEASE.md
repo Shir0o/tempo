@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.5](https://github.com/Shir0o/tempo/compare/v1.27.4...v1.27.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **suggestions:** learn the habitual Contact tag ([#188](https://github.com/Shir0o/tempo/issues/188)) ([dcb8187](https://github.com/Shir0o/tempo/commit/dcb81876fd06c2d82241935fe9594038e21f9dbe))
+
 ## [1.27.4](https://github.com/Shir0o/tempo/compare/v1.27.3...v1.27.4) (2026-12-09)
 
 
