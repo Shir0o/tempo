@@ -269,6 +269,76 @@ void main() {
     await db.close();
   });
 
+  testWidgets('a suggestion carries the Contact tag it always has', (
+    WidgetTester tester,
+  ) async {
+    final db = await TempoDatabase.openInMemory(
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    await db.insertActivity(
+      const Activity(
+        id: 'walk',
+        name: 'Walk',
+        createdAtEpochMs: 0,
+        updatedAtEpochMs: 0,
+      ),
+    );
+    await db.insertTag(
+      const Tag(
+        id: 'contact',
+        name: 'Contact',
+        isContact: true,
+        createdAtEpochMs: 0,
+        updatedAtEpochMs: 0,
+      ),
+    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const hour = 3600000;
+    for (var i = 1; i <= 4; i++) {
+      final startMs = now - i * 24 * hour;
+      await db.insertRecord(
+        Record(
+          id: 'w$i',
+          activityId: 'walk',
+          startedAtEpochMs: startMs,
+          endedAtEpochMs: startMs + hour ~/ 2,
+          timezoneId: 'America/Los_Angeles',
+          createdAtEpochMs: startMs,
+          updatedAtEpochMs: startMs,
+          tagIds: const ['contact'],
+        ),
+      );
+    }
+
+    final dayRecorder = DayRecorder(database: db);
+    await dayRecorder.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardView(dayRecorder: dayRecorder, database: db),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    final chip = find.byKey(const ValueKey('suggested-chip-walk'));
+    expect(chip, findsOneWidget);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final logged = (await db.getRecords(
+      activityId: 'walk',
+      orderBy: 'started_at_epoch_ms DESC',
+      limit: 1,
+    )).single;
+    expect(logged.tagIds, contains('contact'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    dayRecorder.dispose();
+    await db.close();
+  });
+
   testWidgets('only Untracked time shows no learned picks', (
     WidgetTester tester,
   ) async {

@@ -59,7 +59,9 @@ out a note with about one fresh rejection at a similar moment.
 
 A suggestion fills in the Tags on at least half of the Activity's last four
 Records (for a note, those naming the same first Person). The Contact Tag
-follows the note's People as before. Tag edits after logging are Tag feedback
+follows the note's People as before, and is also learned from history when the
+Activity's records habitually carry it (so a suggestion logged without a named
+person still gets it). Tag edits after logging are Tag feedback
 for that Activity: a suggested Tag removed counts −1, one added +1, one kept
 +¼, fading on the same half-life. At a net of half a fresh vote, feedback
 drops a Tag history would fill in (the Contact Tag included) or adds one it
