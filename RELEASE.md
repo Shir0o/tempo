@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.7](https://github.com/Shir0o/tempo/compare/v1.27.6...v1.27.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **history:** keep scroll position when saving an edit ([#194](https://github.com/Shir0o/tempo/issues/194)) ([c41cb44](https://github.com/Shir0o/tempo/commit/c41cb44c82d31728fc927d4e50887449752d40e4))
+
 ## [1.27.6](https://github.com/Shir0o/tempo/compare/v1.27.5...v1.27.6) (2026-12-14)
 
 
