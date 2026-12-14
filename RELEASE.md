@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.6](https://github.com/Shir0o/tempo/compare/v1.27.5...v1.27.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **activity-filter:** make no-match actions readable ([#192](https://github.com/Shir0o/tempo/issues/192)) ([8cc095c](https://github.com/Shir0o/tempo/commit/8cc095c0af25755d1c1199daea82ebb51ee55982))
+
 ## [1.27.5](https://github.com/Shir0o/tempo/compare/v1.27.4...v1.27.5) (2026-12-11)
 
 
