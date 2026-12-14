@@ -258,7 +258,9 @@ class _HistoryViewState extends State<HistoryView> {
   Future<bool> _applyEdit(Future<Object?> Function() action) async {
     try {
       await action();
-      if (mounted) await _loadData();
+      // Keep the timeline on screen while the edited rows reload; swapping in
+      // a spinner drops the ListView and resets the scroll position to the top.
+      if (mounted) await _loadData(showSpinner: false);
       return true;
     } on RecordEditRefused catch (error) {
       _showEditMessage(error.message);
