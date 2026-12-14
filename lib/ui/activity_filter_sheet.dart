@@ -328,6 +328,13 @@ class _ActivityFilterSheetState extends State<_ActivityFilterSheet>
               alignment: WrapAlignment.center,
               children: [
                 TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: TempoColors.ink,
+                    textStyle: TempoText.label.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   onPressed: () {
                     _text.clear();
                     _focus.requestFocus();
@@ -335,6 +342,13 @@ class _ActivityFilterSheetState extends State<_ActivityFilterSheet>
                   child: const Text('Clear'),
                 ),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: TempoColors.ink,
+                    textStyle: TempoText.label.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   onPressed: _closeAndManage,
                   child: const Text('Manage Activities'),
                 ),

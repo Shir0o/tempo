@@ -175,6 +175,15 @@ void main() {
     );
     expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Manage Activities'), findsOneWidget);
+    for (final label in ['Clear', 'Manage Activities']) {
+      final button = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, label),
+      );
+      expect(
+        button.style?.foregroundColor?.resolve(<WidgetState>{}),
+        TempoColors.ink,
+      );
+    }
 
     await tester.pumpWidget(const SizedBox.shrink());
     recorder.dispose();
