@@ -587,6 +587,69 @@ class _HistoryViewState extends State<HistoryView> {
               setModalState(() => pendingActivityId = picked.id);
             }
 
+            final startStepper = EdgeStepper(
+              overline:
+                  'Start · $startZoneLabel'
+                  '${startDayLabel == null ? '' : ' · $startDayLabel'}',
+              edgeName: 'Start',
+              time: startTime,
+              onPickZone: () async {
+                final zone = await pickZone(
+                  'Start',
+                  pendingStartZone,
+                  pendingStartMs,
+                );
+                if (zone == null) return;
+                setModalState(() => pendingStartZone = zone);
+              },
+              onEarlier: () => setModalState(() => pendingStartMs -= stepMs),
+              onLater: pendingStartMs + stepMs < pendingEndMs
+                  ? () => setModalState(() => pendingStartMs += stepMs)
+                  : null,
+              onPickTime: () async {
+                final ms = await pickInstant(
+                  context,
+                  pendingStartZone,
+                  pendingStartMs,
+                  isEndEdge: false,
+                );
+                if (ms == null) return;
+                setModalState(() => pendingStartMs = ms);
+              },
+            );
+            final endStepper = EdgeStepper(
+              overline:
+                  'End · $endZoneLabel'
+                  '${endDayLabel == null ? '' : ' · $endDayLabel'}',
+              edgeName: 'End',
+              time: endTime,
+              onPickZone: () async {
+                final zone = await pickZone(
+                  'End',
+                  pendingEndZone,
+                  pendingEndMs,
+                );
+                if (zone == null) return;
+                setModalState(() => pendingEndZone = zone);
+              },
+              onEarlier: pendingEndMs - stepMs > pendingStartMs
+                  ? () => setModalState(() => pendingEndMs -= stepMs)
+                  : null,
+              onLater: pendingEndMs + stepMs <= nowMs
+                  ? () => setModalState(() => pendingEndMs += stepMs)
+                  : null,
+              onPickTime: () async {
+                final ms = await pickInstant(
+                  context,
+                  pendingEndZone,
+                  pendingEndMs,
+                  isEndEdge: true,
+                );
+                if (ms == null) return;
+                setModalState(() => pendingEndMs = ms);
+              },
+            );
+
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -684,88 +747,34 @@ class _HistoryViewState extends State<HistoryView> {
                       // Edge steppers: each moves one edge of this Record.
                       // Time it gives up becomes Untracked; it only grows into
                       // time that is already Untracked.
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: EdgeStepper(
-                                overline:
-                                    'Start · $startZoneLabel'
-                                    '${startDayLabel == null ? '' : ' · $startDayLabel'}',
-                                edgeName: 'Start',
-                                time: startTime,
-                                onPickZone: () async {
-                                  final zone = await pickZone(
-                                    'Start',
-                                    pendingStartZone,
-                                    pendingStartMs,
-                                  );
-                                  if (zone == null) return;
-                                  setModalState(() => pendingStartZone = zone);
-                                },
-                                onEarlier: () => setModalState(
-                                  () => pendingStartMs -= stepMs,
-                                ),
-                                onLater: pendingStartMs + stepMs < pendingEndMs
-                                    ? () => setModalState(
-                                        () => pendingStartMs += stepMs,
-                                      )
-                                    : null,
-                                onPickTime: () async {
-                                  final ms = await pickInstant(
-                                    context,
-                                    pendingStartZone,
-                                    pendingStartMs,
-                                    isEndEdge: false,
-                                  );
-                                  if (ms == null) return;
-                                  setModalState(() => pendingStartMs = ms);
-                                },
-                              ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final scale =
+                              MediaQuery.textScalerOf(context).scale(14) / 14;
+                          final stack =
+                              constraints.maxWidth < 330 ||
+                              (scale > 1.25 && constraints.maxWidth < 380);
+                          if (stack) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                startStepper,
+                                const SizedBox(height: 8),
+                                endStepper,
+                              ],
+                            );
+                          }
+                          return IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: startStepper),
+                                const SizedBox(width: 8),
+                                Expanded(child: endStepper),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: EdgeStepper(
-                                overline:
-                                    'End · $endZoneLabel'
-                                    '${endDayLabel == null ? '' : ' · $endDayLabel'}',
-                                edgeName: 'End',
-                                time: endTime,
-                                onPickZone: () async {
-                                  final zone = await pickZone(
-                                    'End',
-                                    pendingEndZone,
-                                    pendingEndMs,
-                                  );
-                                  if (zone == null) return;
-                                  setModalState(() => pendingEndZone = zone);
-                                },
-                                onEarlier:
-                                    pendingEndMs - stepMs > pendingStartMs
-                                    ? () => setModalState(
-                                        () => pendingEndMs -= stepMs,
-                                      )
-                                    : null,
-                                onLater: pendingEndMs + stepMs <= nowMs
-                                    ? () => setModalState(
-                                        () => pendingEndMs += stepMs,
-                                      )
-                                    : null,
-                                onPickTime: () async {
-                                  final ms = await pickInstant(
-                                    context,
-                                    pendingEndZone,
-                                    pendingEndMs,
-                                    isEndEdge: true,
-                                  );
-                                  if (ms == null) return;
-                                  setModalState(() => pendingEndMs = ms);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 6),
                       // Live length, so moving an edge needs no arithmetic.
