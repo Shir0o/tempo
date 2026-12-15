@@ -4,6 +4,7 @@
     <!-- The ongoing Lap notification (Android 13+ asks at runtime). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
+        android:allowBackup="false"
         android:label="tempo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

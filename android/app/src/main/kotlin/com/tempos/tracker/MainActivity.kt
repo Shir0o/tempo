@@ -3,6 +3,7 @@ package com.tempos.tracker
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -53,9 +54,14 @@ class MainActivity : FlutterActivity(), DataClient.OnDataChangedListener, Messag
         return deepLinkChannel != null || methodChannel != null
     }
 
+    private fun deepLinkForLog(url: String): String {
+        val uri = Uri.parse(url)
+        return "${uri.scheme}://${uri.host}${uri.path}"
+    }
+
     fun dispatchDeepLink(url: String) {
         runOnUiThread {
-            Log.d(TAG, "Dispatching deep link to Flutter: $url")
+            Log.d(TAG, "Dispatching deep link to Flutter: ${deepLinkForLog(url)}")
             deepLinkChannel?.invokeMethod("onDeepLinkReceived", mapOf("url" to url))
         }
     }
@@ -124,7 +130,7 @@ class MainActivity : FlutterActivity(), DataClient.OnDataChangedListener, Messag
         val dataString = intent?.dataString
         if (!dataString.isNullOrEmpty()) {
             initialDeepLink = dataString
-            Log.d(TAG, "Captured initial deep link: $initialDeepLink")
+            Log.d(TAG, "Captured initial deep link: ${deepLinkForLog(dataString)}")
         }
 
         try {
@@ -156,7 +162,7 @@ class MainActivity : FlutterActivity(), DataClient.OnDataChangedListener, Messag
         setIntent(intent)
         val dataString = intent.dataString
         if (!dataString.isNullOrEmpty()) {
-            Log.d(TAG, "Captured onNewIntent deep link: $dataString")
+            Log.d(TAG, "Captured onNewIntent deep link: ${deepLinkForLog(dataString)}")
             dispatchDeepLink(dataString)
         }
     }

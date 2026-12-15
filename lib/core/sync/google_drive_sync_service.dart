@@ -38,10 +38,7 @@ class GoogleDriveSyncService {
   /// renamed in place on the next upload, so the folder keeps one CSV.
   static const String legacyCsvFileName = 'stt_records_automatic.csv';
 
-  static const List<String> driveScopes = [
-    drive.DriveApi.driveFileScope,
-    drive.DriveApi.driveAppdataScope,
-  ];
+  static const List<String> driveScopes = [drive.DriveApi.driveFileScope];
 
   final TempoDatabase? database;
   final GoogleSignIn? googleSignIn;
