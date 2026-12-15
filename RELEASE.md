@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.9](https://github.com/Shir0o/tempo/compare/v1.27.8...v1.27.9) (2026-12-15)
+
+
+### Bug Fixes
+
+* **privacy:** redact logs, disable backup, narrow scope, hide stacks ([#198](https://github.com/Shir0o/tempo/issues/198)) ([cd6f1e6](https://github.com/Shir0o/tempo/commit/cd6f1e695b43d5bdf7701ffa03abafdf91799b77))
+
 ## [1.27.8](https://github.com/Shir0o/tempo/compare/v1.27.7...v1.27.8) (2026-12-15)
 
 
