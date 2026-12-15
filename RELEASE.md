@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.8](https://github.com/Shir0o/tempo/compare/v1.27.7...v1.27.8) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ui:** fix history timeline and stepper layout on narrow screens ([#196](https://github.com/Shir0o/tempo/issues/196)) ([3dbb820](https://github.com/Shir0o/tempo/commit/3dbb820effec84702c23dcf6c816e240259a3bd7))
+
 ## [1.27.7](https://github.com/Shir0o/tempo/compare/v1.27.6...v1.27.7) (2026-12-14)
 
 
