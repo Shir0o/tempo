@@ -1,0 +1,220 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:tempo/core/state/day_recorder.dart';
+import 'package:tempo/data/database/tempo_database.dart';
+import 'package:tempo/data/models/models.dart';
+import 'package:tempo/ui/history/history_widgets.dart';
+import 'package:tempo/ui/history_view.dart';
+
+void main() {
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    final loader = FontLoader('SpaceGrotesk')
+      ..addFont(
+        rootBundle.load('assets/fonts/SpaceGrotesk-VariableFont_wght.ttf'),
+      );
+    await loader.load();
+  });
+
+  void useNarrowLargeText(WidgetTester tester) {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+  }
+
+  testWidgets('History gutter keeps its timestamp on one line at 320 @ 1.6x', (
+    tester,
+  ) async {
+    useNarrowLargeText(tester);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 288,
+            child: HistoryTimelineRow(
+              time: '11:49',
+              block: SizedBox(height: 48),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final time = find.text('11:49');
+    expect(time, findsOneWidget);
+    final text = tester.widget<Text>(time);
+    expect(text.maxLines, 1);
+    expect(text.softWrap, isFalse);
+    final paragraph = tester.renderObject<RenderParagraph>(time);
+    expect(paragraph.maxLines, 1);
+    expect(paragraph.softWrap, isFalse);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(
+      find.ancestor(
+        of: time,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SizedBox && widget.width == 48,
+        ),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('open Lap block stacks Untracked and live timer at 320 @ 1.6x', (
+    tester,
+  ) async {
+    useNarrowLargeText(tester);
+    final db = await TempoDatabase.openInMemory(
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    final now = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
+    await db.setLap(
+      Lap(
+        startedAtEpochMs:
+            now -
+            const Duration(hours: 1, minutes: 2, seconds: 3).inMilliseconds,
+        startedTimezoneId: 'UTC',
+      ),
+    );
+    final recorder = DayRecorder(
+      database: db,
+      nowUtcMs: () => now,
+      getTimezoneId: () => 'UTC',
+      autoSplitAtMidnight: false,
+    );
+    await recorder.initialize();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: HistoryTimelineRow(
+              time: '11:49',
+              block: HistoryOpenLapBlock(dayRecorder: recorder, since: '11:49'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    final untracked = find.text('Untracked');
+    final duration = find.text('01:02:03');
+    expect(untracked, findsOneWidget);
+    expect(duration, findsOneWidget);
+    final untrackedText = tester.widget<Text>(untracked);
+    expect(untrackedText.maxLines, 1);
+    expect(untrackedText.overflow, TextOverflow.ellipsis);
+
+    final blockRect = tester.getRect(find.byType(HistoryOpenLapBlock));
+    final untrackedRect = tester.getRect(untracked);
+    final durationRect = tester.getRect(duration);
+    expect(durationRect.top, greaterThanOrEqualTo(untrackedRect.bottom));
+    expect(untrackedRect.left, greaterThanOrEqualTo(blockRect.left));
+    expect(untrackedRect.right, lessThanOrEqualTo(blockRect.right));
+    expect(durationRect.right, lessThanOrEqualTo(blockRect.right));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    recorder.dispose();
+    await db.close();
+  });
+
+  testWidgets('Record edit sheet stacks Start and End steppers at 320 @ 1.6x', (
+    tester,
+  ) async {
+    useNarrowLargeText(tester);
+    final db = await TempoDatabase.openInMemory(
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    await db.insertActivity(
+      const Activity(
+        id: 'a0',
+        name: 'Coding',
+        colorHex: '#2196F3',
+        createdAtEpochMs: 0,
+        updatedAtEpochMs: 0,
+      ),
+    );
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final start = now - const Duration(hours: 2).inMilliseconds;
+    final end = start + const Duration(hours: 1).inMilliseconds;
+    await db.insertRecord(
+      Record(
+        id: 'r0',
+        activityId: 'a0',
+        startedAtEpochMs: start,
+        endedAtEpochMs: end,
+        timezoneId: 'UTC',
+        endTimezoneId: 'UTC',
+        createdAtEpochMs: start,
+        updatedAtEpochMs: start,
+      ),
+    );
+    final recorder = DayRecorder(database: db, autoSplitAtMidnight: false);
+    await recorder.initialize();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HistoryView(database: db, dayRecorder: recorder),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final recordBlock = find.byType(HistoryRecordBlock).first;
+    await tester.ensureVisible(recordBlock);
+    await tester.tap(recordBlock);
+    await tester.pumpAndSettle();
+
+    final steppers = find.byType(EdgeStepper);
+    expect(steppers, findsNWidgets(2));
+    final startRect = tester.getRect(steppers.at(0));
+    final endRect = tester.getRect(steppers.at(1));
+    expect(endRect.top, greaterThanOrEqualTo(startRect.bottom));
+    expect(endRect.left, closeTo(startRect.left, 0.5));
+    expect(endRect.width, closeTo(startRect.width, 0.5));
+
+    for (var i = 0; i < 2; i++) {
+      final timeText = find.descendant(
+        of: steppers.at(i),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.data != null &&
+              RegExp(r'^\d{2}:\d{2}$').hasMatch(widget.data!),
+        ),
+      );
+      expect(timeText, findsOneWidget);
+      final fittedBox = find.ancestor(
+        of: timeText,
+        matching: find.byType(FittedBox),
+      );
+      expect(fittedBox, findsOneWidget);
+      final timeCenter = find.ancestor(
+        of: timeText,
+        matching: find.byType(Center),
+      );
+      expect(
+        tester.getSize(timeText).width,
+        lessThanOrEqualTo(tester.getSize(timeCenter.first).width),
+      );
+    }
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    recorder.dispose();
+    await db.close();
+  });
+}

@@ -192,7 +192,18 @@ class HistoryTimelineRow extends StatelessWidget {
             width: 48,
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: ExcludeSemantics(child: Text(time, style: _gutterStyle)),
+              child: ExcludeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    time,
+                    style: _gutterStyle,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -505,6 +516,9 @@ class _HistoryOpenLapBlockState extends State<HistoryOpenLapBlock> {
   @override
   Widget build(BuildContext context) {
     final elapsedMs = widget.dayRecorder.currentElapsedMs;
+    final duration = UiHelpers.formatMonospaceDuration(elapsedMs);
+    final nameStyle = _blockNameStyle.copyWith(color: Colors.white);
+    final durationStyle = _blockDurationStyle.copyWith(color: Colors.white);
     return Semantics(
       container: true,
       label:
@@ -519,19 +533,55 @@ class _HistoryOpenLapBlockState extends State<HistoryOpenLapBlock> {
           borderRadius: BorderRadius.circular(TempoRadii.row),
           border: Border.all(color: TempoColors.accent, width: 2),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Untracked',
-                style: _blockNameStyle.copyWith(color: Colors.white),
-              ),
-            ),
-            Text(
-              UiHelpers.formatMonospaceDuration(elapsedMs),
-              style: _blockDurationStyle.copyWith(color: Colors.white),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScaler = MediaQuery.textScalerOf(context);
+            double measure(String text, TextStyle style) {
+              final painter = TextPainter(
+                text: TextSpan(text: text, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: textScaler,
+                maxLines: 1,
+              )..layout();
+              final width = painter.width;
+              painter.dispose();
+              return width;
+            }
+
+            final singleLine =
+                measure('Untracked', nameStyle) +
+                    measure(duration, durationStyle) <=
+                constraints.maxWidth - 12;
+            if (!singleLine) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Untracked',
+                    style: nameStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(duration, style: durationStyle),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Untracked',
+                    style: nameStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(duration, style: durationStyle),
+              ],
+            );
+          },
         ),
       ),
     );
