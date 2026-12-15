@@ -61,7 +61,6 @@ class TempoBroadcastReceiver : BroadcastReceiver() {
         }
 
         val deepLinkUrl = uriBuilder.build().toString()
-        Log.d(TAG, "Constructed deep link: $deepLinkUrl")
 
         val mainActivity = MainActivity.instance
         if (mainActivity != null && mainActivity.isFlutterEngineRunning()) {

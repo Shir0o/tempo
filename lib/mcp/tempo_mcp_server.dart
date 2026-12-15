@@ -137,15 +137,11 @@ class TempoMcpServer {
             'error': {'code': -32601, 'message': 'Method not found: $method'},
           });
       }
-    } catch (e, stack) {
+    } catch (_) {
       return jsonEncode({
         'jsonrpc': '2.0',
         'id': id,
-        'error': {
-          'code': -32603,
-          'message': 'Internal error: $e',
-          'data': stack.toString(),
-        },
+        'error': {'code': -32603, 'message': 'Internal error'},
       });
     }
   }
@@ -443,8 +439,12 @@ class TempoMcpServer {
         default:
           return _errorToolResponse(id, 'Unknown tool: "$toolName".');
       }
-    } catch (e) {
-      return _errorToolResponse(id, e.toString());
+    } on ArgumentError catch (e) {
+      return _errorToolResponse(id, '${e.message}');
+    } on RecordEditRefused catch (e) {
+      return _errorToolResponse(id, e.message);
+    } catch (_) {
+      return _errorToolResponse(id, 'Internal error');
     }
   }
 

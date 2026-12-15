@@ -108,7 +108,7 @@ class WearableSyncListenerService : WearableListenerService() {
     }
 
     override fun onPeerConnected(peer: Node) {
-        Log.d(TAG, "Phone node connected: ${peer.displayName} (${peer.id}), flushing offline queue")
+        Log.d(TAG, "Phone node connected, flushing offline queue")
         WearLapRepository.getInstance(this).flushOfflineQueue()
     }
 }
