@@ -84,6 +84,10 @@ class WearLapRepository private constructor(private val context: Context) {
     @Volatile
     private var lapBeforeLabel: LapState? = null
 
+    /** The repeat action before an optimistic [label], restored if it is rejected. */
+    @Volatile
+    private var lastActivityBeforeLabel: WearActivity? = null
+
     /** The action id of the last [label], carried by the [undo] that reverses it. */
     @Volatile
     private var lastLabelActionId: String? = null
@@ -254,6 +258,15 @@ class WearLapRepository private constructor(private val context: Context) {
     fun label(activityId: String) {
         val now = System.currentTimeMillis()
         lapBeforeLabel = _lap.value
+        lastActivityBeforeLabel = _lastActivity.value
+        // The phone confirms this over the Data Layer, but the watch should
+        // immediately offer "Still X" / "X again" for the Activity just tapped
+        // instead of showing the previous (second-to-last) Activity until the
+        // next round trip.
+        saveLastActivity(
+            _activities.value.firstOrNull { it.id == activityId }
+                ?: WearActivity(id = activityId, name = activityId)
+        )
         openLapFrom(now)
         val action = WatchAction(
             actionSeq = nextActionSeq(),
@@ -411,9 +424,14 @@ class WearLapRepository private constructor(private val context: Context) {
         pruneAcknowledged(appliedActionSeq)
         discardRejected(rejectedActionIds)
 
-        if (rejectedActionIds.isEmpty()) return
+        if (rejectedActionIds.isEmpty()) {
+            lastActivityBeforeLabel = null
+            return
+        }
         lapBeforeLabel = null
         lastLabelActionId = null
+        saveLastActivity(lastActivityBeforeLabel)
+        lastActivityBeforeLabel = null
         postNotice("A label couldn't be applied")
     }
 

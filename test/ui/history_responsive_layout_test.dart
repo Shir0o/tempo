@@ -175,7 +175,11 @@ void main() {
 
     final recordBlock = find.byType(HistoryRecordBlock).first;
     await tester.ensureVisible(recordBlock);
-    await tester.tap(recordBlock);
+    // The block can be taller than the remaining viewport at 320 @ 1.6x, so
+    // its center may sit below the screen even after ensureVisible. Tap near
+    // its visible top edge instead of the off-screen center.
+    final recordRect = tester.getRect(recordBlock);
+    await tester.tapAt(Offset(recordRect.center.dx, recordRect.top + 12));
     await tester.pumpAndSettle();
 
     final steppers = find.byType(EdgeStepper);
