@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.10](https://github.com/Shir0o/tempo/compare/v1.27.9...v1.27.10) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wear:** refresh repeat label when a new activity is selected ([#202](https://github.com/Shir0o/tempo/issues/202)) ([6850884](https://github.com/Shir0o/tempo/commit/6850884268e192d6506e085f7a4ff6d7a947ac37))
+
 ## [1.27.9](https://github.com/Shir0o/tempo/compare/v1.27.8...v1.27.9) (2026-12-15)
 
 
