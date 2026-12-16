@@ -833,7 +833,8 @@ class _HistoryViewState extends State<HistoryView> {
               setModalState(() => pendingActivityId = picked.id);
             }
 
-            final startStepper = EdgeStepper(
+            EdgeStepper startStepper({required bool compact}) => EdgeStepper(
+              compact: compact,
               overline:
                   'Start · $startZoneLabel'
                   '${startDayLabel == null ? '' : ' · $startDayLabel'}',
@@ -863,7 +864,8 @@ class _HistoryViewState extends State<HistoryView> {
                 setModalState(() => pendingStartMs = ms);
               },
             );
-            final endStepper = EdgeStepper(
+            EdgeStepper endStepper({required bool compact}) => EdgeStepper(
+              compact: compact,
               overline:
                   'End · $endZoneLabel'
                   '${endDayLabel == null ? '' : ' · $endDayLabel'}',
@@ -993,30 +995,23 @@ class _HistoryViewState extends State<HistoryView> {
                       // Edge steppers: each moves one edge of this Record.
                       // Time it gives up becomes Untracked; it only grows into
                       // time that is already Untracked.
+                      // Start and End always sit side by side. When half the
+                      // width is too tight for − time + on one line, each
+                      // stepper puts − and + under its time.
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final scale =
                               MediaQuery.textScalerOf(context).scale(14) / 14;
-                          final stack =
+                          final compact =
                               constraints.maxWidth < 330 ||
                               (scale > 1.25 && constraints.maxWidth < 380);
-                          if (stack) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                startStepper,
-                                const SizedBox(height: 8),
-                                endStepper,
-                              ],
-                            );
-                          }
                           return IntrinsicHeight(
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(child: startStepper),
+                                Expanded(child: startStepper(compact: compact)),
                                 const SizedBox(width: 8),
-                                Expanded(child: endStepper),
+                                Expanded(child: endStepper(compact: compact)),
                               ],
                             ),
                           );
@@ -1127,28 +1122,26 @@ class _HistoryViewState extends State<HistoryView> {
                       // around this time, and the full picker behind "All".
                       const SheetOverline('Activity'),
                       const SizedBox(height: 2),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final activity in rowActivities) ...[
-                              SheetChip(
-                                label: activity.name,
-                                leading: ActivityIcon(activity, size: 20),
-                                selected: activity.id == pendingActivityId,
-                                onTap: () => setModalState(
-                                  () => pendingActivityId = activity.id,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
+                      // Wraps like Note and Tags, so no name is cut off at
+                      // the sheet's edge.
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final activity in rowActivities)
                             SheetChip(
-                              label: 'All ${activities.length}',
-                              selected: false,
-                              onTap: pickActivity,
+                              label: activity.name,
+                              leading: ActivityIcon(activity, size: 20),
+                              selected: activity.id == pendingActivityId,
+                              onTap: () => setModalState(
+                                () => pendingActivityId = activity.id,
+                              ),
                             ),
-                          ],
-                        ),
+                          SheetChip(
+                            label: 'All ${activities.length}',
+                            selected: false,
+                            onTap: pickActivity,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
 

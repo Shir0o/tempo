@@ -179,17 +179,9 @@ class _ActivityPickerState extends State<_ActivityPicker> {
                   if (!searching && widget.suggestions.isNotEmpty) ...[
                     SheetOverline(widget.aroundLabel),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        for (final (i, a) in widget.suggestions.indexed) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(child: _SuggestionTile(a, () => _pick(a))),
-                        ],
-                        for (var i = widget.suggestions.length; i < 3; i++) ...[
-                          const SizedBox(width: 8),
-                          const Expanded(child: SizedBox()),
-                        ],
-                      ],
+                    _SuggestionRow(
+                      suggestions: widget.suggestions,
+                      onPick: _pick,
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -228,11 +220,101 @@ class _ActivityPickerState extends State<_ActivityPicker> {
   }
 }
 
+/// The "Around" row: up to three tiles in equal thirds.
+class _SuggestionRow extends StatelessWidget {
+  final List<Activity> suggestions;
+  final ValueChanged<Activity> onPick;
+
+  const _SuggestionRow({required this.suggestions, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Three tiles, 8 apart, 10 padding inside each.
+        final textWidth = (constraints.maxWidth - 16) / 3 - 20;
+        final fontSize = _fitWordsFontSize(
+          [for (final a in suggestions) a.name],
+          textWidth,
+          MediaQuery.textScalerOf(context),
+        );
+        // Tiles share the tallest one's height and grow with the text size.
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, a) in suggestions.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _SuggestionTile(
+                    a,
+                    () => onPick(a),
+                    fontSize: fontSize,
+                  ),
+                ),
+              ],
+              for (var i = suggestions.length; i < 3; i++) ...[
+                const SizedBox(width: 8),
+                const Expanded(child: SizedBox()),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+const _suggestionNameStyle = TextStyle(
+  fontFamily: tempoFontFamily,
+  fontSize: 14,
+  fontWeight: FontWeight.w700,
+);
+
+/// The tile name's font size, shrunk just enough that the longest word of any
+/// name fits [width] on one line, so names wrap between words and never
+/// inside one ("Coordinati / on").
+double _fitWordsFontSize(
+  List<String> names,
+  double width,
+  TextScaler textScaler,
+) {
+  final words = [
+    for (final name in names) ...name.split(' ').where((w) => w.isNotEmpty),
+  ];
+  double widest(double fontSize) {
+    var max = 0.0;
+    for (final word in words) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: word,
+          style: _suggestionNameStyle.copyWith(fontSize: fontSize),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      if (painter.width > max) max = painter.width;
+      painter.dispose();
+    }
+    return max;
+  }
+
+  // Never below 11 on screen, however long the word.
+  final floor = 11 / textScaler.scale(14) * 14;
+  var size = _suggestionNameStyle.fontSize!;
+  while (size - 0.5 >= floor && widest(size) > width) {
+    size -= 0.5;
+  }
+  return size;
+}
+
 class _SuggestionTile extends StatelessWidget {
   final Activity activity;
   final VoidCallback onTap;
+  final double fontSize;
 
-  const _SuggestionTile(this.activity, this.onTap);
+  const _SuggestionTile(this.activity, this.onTap, {required this.fontSize});
 
   @override
   Widget build(BuildContext context) {
@@ -247,21 +329,20 @@ class _SuggestionTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(TempoRadii.block),
           onTap: onTap,
           child: Container(
-            height: 76,
+            constraints: const BoxConstraints(minHeight: 76),
             padding: const EdgeInsets.all(10),
-            alignment: Alignment.bottomLeft,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ActivityIcon.glyph(activity, size: 18),
+                const SizedBox(height: 6),
                 Text(
                   activity.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TempoText.label.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                  style: _suggestionNameStyle.copyWith(
+                    fontSize: fontSize,
                     color: TempoColors.ink,
                   ),
                 ),
