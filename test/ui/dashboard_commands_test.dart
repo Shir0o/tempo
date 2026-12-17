@@ -85,6 +85,17 @@ class _RecordingCommands implements RecordCommands {
     calls.add('splitRecord:$recordId');
     return null;
   }
+
+  @override
+  Future<Record?> insertInside(
+    String hostRecordId, {
+    required String activityId,
+    required int startEpochMs,
+    required int endEpochMs,
+  }) async {
+    calls.add('insertInside:$hostRecordId:$activityId');
+    return null;
+  }
 }
 
 void main() {

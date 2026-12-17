@@ -671,6 +671,117 @@ class DayRecorder {
     return later;
   }
 
+  /// Puts [activityId] inside [hostRecordId] from [startEpochMs] to
+  /// [endEpochMs], in one transaction: the host is split around the new inner
+  /// Record, so Commute 11:30–13:30 with Lunch 12:00–13:00 becomes Commute
+  /// 11:30–12:00, Lunch 12:00–13:00 and Commute 13:00–13:30.
+  ///
+  /// Only the host changes. The outer pieces keep its Activity, comment and
+  /// tags (or stay Untracked); the inner Record starts with no comment and no
+  /// tags. The earliest surviving outer piece keeps the host's id. A range that
+  /// touches the host's start or end leaves one outer piece instead of two.
+  ///
+  /// Refused when the range is empty, is not inside the host, or covers all of
+  /// it. Returns the inner Record, and is undoable inside the
+  /// [undoGraceWindow].
+  Future<Record> insertInside(
+    String hostRecordId, {
+    required String activityId,
+    required int startEpochMs,
+    required int endEpochMs,
+  }) => _synchronized(
+    () => _insertInsideLocked(
+      hostRecordId,
+      activityId: activityId,
+      startEpochMs: startEpochMs,
+      endEpochMs: endEpochMs,
+    ),
+  );
+
+  Future<Record> _insertInsideLocked(
+    String hostRecordId, {
+    required String activityId,
+    required int startEpochMs,
+    required int endEpochMs,
+  }) async {
+    await _ensureInitializedLocked();
+    final host = await _recordOrThrow(hostRecordId);
+    if (await _db.getActivityById(activityId) == null) {
+      throw ArgumentError('Activity with id "$activityId" does not exist.');
+    }
+    if (startEpochMs >= endEpochMs) {
+      throw const RecordEditRefused('The end has to be after the start.');
+    }
+    if (startEpochMs < host.startedAtEpochMs ||
+        endEpochMs > host.endedAtEpochMs) {
+      throw const RecordEditRefused(
+        "That time isn't inside this Record, so it can't be added there.",
+      );
+    }
+    final touchesStart = startEpochMs == host.startedAtEpochMs;
+    final touchesEnd = endEpochMs == host.endedAtEpochMs;
+    if (touchesStart && touchesEnd) {
+      throw const RecordEditRefused(
+        'That covers the whole Record; change its Activity instead.',
+      );
+    }
+
+    final now = _nowUtcMs();
+    // The instant the host crossed from its start zone to its end zone is not
+    // stored, so, as in splitRecord, a piece that starts mid-host starts in the
+    // zone the host ended in, and a piece ending mid-host keeps that end zone.
+    final inner = host
+        .copyWith(
+          id: _generateId(),
+          startedAtEpochMs: startEpochMs,
+          endedAtEpochMs: endEpochMs,
+          comment: '',
+          timezoneId: touchesStart ? host.timezoneId : host.endTimezoneId,
+          isMidnightSplit: false,
+          createdAtEpochMs: now,
+          updatedAtEpochMs: now,
+          tagIds: const <String>[],
+        )
+        .withActivity(activityId);
+    final before = touchesStart
+        ? null
+        : host.copyWith(endedAtEpochMs: startEpochMs, updatedAtEpochMs: now);
+    final after = touchesEnd
+        ? null
+        : host.copyWith(
+            id: before == null ? host.id : _generateId(),
+            startedAtEpochMs: endEpochMs,
+            timezoneId: host.endTimezoneId,
+            createdAtEpochMs: before == null ? host.createdAtEpochMs : now,
+            updatedAtEpochMs: now,
+          );
+
+    // The earliest outer piece keeps the host's id, so it is updated; every
+    // other piece is new.
+    final kept = before ?? after!;
+    final added = [inner, if (before != null && after != null) after];
+    await _db.db.transaction((txn) async {
+      await _updateRecordInTxn(txn, kept);
+      for (final record in added) {
+        await _insertRecordInTxn(txn, record);
+      }
+      await _appendRecordUpsert(txn, kept, now);
+      for (final record in added) {
+        await _appendRecordUpsert(txn, record, now);
+      }
+    });
+
+    _lastOperation = _UndoSnapshot(
+      writtenRecords: added,
+      previousRecords: [host],
+      previousLap: _lapNotifier.value!,
+      armedAtEpochMs: now,
+    );
+    _recordsWritten();
+    await _requestExport();
+    return inner;
+  }
+
   /// Joins two neighbouring Records into one, keeping the earlier Record's
   /// Activity, comment and tags and taking the later Record's end. The later
   /// Record disappears with a Tombstone.
