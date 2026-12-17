@@ -290,6 +290,252 @@ class _HistoryViewState extends State<HistoryView> {
     return null;
   }
 
+  /// "Add inside": puts another Activity in the middle of [record], splitting
+  /// it around the chosen window. Applies at once on confirm.
+  Future<void> _openAddInsideSheet(Record record) async {
+    const stepMs = 5 * 60 * 1000;
+    final hostStart = record.startedAtEpochMs;
+    final hostEnd = record.endedAtEpochMs;
+    final zone = record.timezoneId;
+    final hostName = _recordName(record);
+    final hostColor = record.isUntracked
+        ? TempoColors.track
+        : UiHelpers.parseHexColor(_activitiesMap[record.activityId]?.colorHex);
+    final choices = _chooserActivities()
+        .where((a) => a.id != record.activityId)
+        .toList();
+
+    // Middle third of the host, on 5-minute marks, strictly inside it.
+    int round5(int ms) => (ms / stepMs).round() * stepMs;
+    final third = (hostEnd - hostStart) ~/ 3;
+    var fromMs = round5(hostStart + third);
+    var toMs = round5(hostEnd - third);
+    if (fromMs <= hostStart || toMs >= hostEnd || fromMs >= toMs) {
+      fromMs = hostStart + third;
+      toMs = hostEnd - third;
+    }
+    Activity? chosen;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            String clock(int ms) =>
+                DateFormat('HH:mm').format(wallClockAt(zone, ms));
+
+            Future<void> pickTime(bool isFrom) async {
+              final current = isFrom ? fromMs : toMs;
+              final wall = wallClockAt(zone, current);
+              final time = await showTimePicker(
+                context: ctx,
+                initialTime: TimeOfDay.fromDateTime(wall),
+              );
+              if (time == null) return;
+              final ms = epochMsFromWallClock(
+                DateTime.utc(
+                  wall.year,
+                  wall.month,
+                  wall.day,
+                  time.hour,
+                  time.minute,
+                ),
+                zone,
+                referenceEpochMs: current,
+              );
+              final ok = isFrom
+                  ? ms >= hostStart && ms < toMs
+                  : ms > fromMs && ms <= hostEnd;
+              if (!ok) {
+                _showEditMessage('Pick a time inside $hostName.');
+                return;
+              }
+              setModalState(() => isFrom ? fromMs = ms : toMs = ms);
+            }
+
+            Widget segment(int ms, Color color) {
+              final fg =
+                  ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                  ? Colors.white
+                  : TempoColors.ink;
+              return Expanded(
+                flex: math.max(1, ms ~/ 1000),
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(TempoRadii.row),
+                  ),
+                  child: Text(
+                    UiHelpers.formatDurationHuman(ms),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: TempoText.label.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final before = fromMs - hostStart;
+            final after = hostEnd - toMs;
+            final innerColor = chosen == null
+                ? TempoColors.track
+                : UiHelpers.parseHexColor(chosen!.colorHex);
+            final zoneFrom = zoneAbbreviationAt(zone, fromMs);
+            final zoneTo = zoneAbbreviationAt(zone, toMs);
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'What was inside?',
+                      style: TempoText.title.copyWith(
+                        color: TempoColors.ink,
+                        fontSize: 22,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Inside $hostName · '
+                      '${UiHelpers.formatZonedTimeRange(record)}',
+                      style: TempoText.label.copyWith(
+                        color: TempoColors.inkMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        if (before > 0) ...[
+                          segment(before, hostColor),
+                          const SizedBox(width: 2),
+                        ],
+                        segment(toMs - fromMs, innerColor),
+                        if (after > 0) ...[
+                          const SizedBox(width: 2),
+                          segment(after, hostColor),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const SheetOverline('Activity'),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final activity in choices)
+                          SheetChip(
+                            label: activity.name,
+                            swatch: UiHelpers.parseHexColor(activity.colorHex),
+                            selected: activity.id == chosen?.id,
+                            onTap: () => setModalState(() => chosen = activity),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    EdgeStepper(
+                      overline: 'From · $zoneFrom',
+                      edgeName: 'From',
+                      time: clock(fromMs),
+                      onEarlier: fromMs - stepMs >= hostStart
+                          ? () => setModalState(() => fromMs -= stepMs)
+                          : null,
+                      onLater: fromMs + stepMs < toMs
+                          ? () => setModalState(() => fromMs += stepMs)
+                          : null,
+                      onPickTime: () => pickTime(true),
+                    ),
+                    const SizedBox(height: 8),
+                    EdgeStepper(
+                      overline: 'To · $zoneTo',
+                      edgeName: 'To',
+                      time: clock(toMs),
+                      onEarlier: toMs - stepMs > fromMs
+                          ? () => setModalState(() => toMs -= stepMs)
+                          : null,
+                      onLater: toMs + stepMs <= hostEnd
+                          ? () => setModalState(() => toMs += stepMs)
+                          : null,
+                      onPickTime: () => pickTime(false),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      record.isUntracked
+                          ? 'The time on either side stays Untracked.'
+                          : 'Both $hostName pieces keep their note and tags.',
+                      style: TempoText.label.copyWith(
+                        color: TempoColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SheetOutlineButton(
+                            label: 'Cancel',
+                            onPressed: () => Navigator.of(ctx).pop(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: chosen == null
+                                ? null
+                                : () {
+                                    final activityId = chosen!.id;
+                                    final from = fromMs;
+                                    final to = toMs;
+                                    Navigator.of(ctx).pop();
+                                    _applyEdit(
+                                      () => _commands.insertInside(
+                                        record.id,
+                                        activityId: activityId,
+                                        startEpochMs: from,
+                                        endEpochMs: to,
+                                      ),
+                                    );
+                                  },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              backgroundColor: TempoColors.ink,
+                              foregroundColor: Colors.white,
+                              shape: const StadiumBorder(),
+                              textStyle: const TextStyle(
+                                fontFamily: tempoFontFamily,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            child: Text(
+                              chosen == null ? 'Add' : 'Add ${chosen!.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   String _recordName(Record record) =>
       _activitiesMap[record.activityId]?.name ?? 'Untracked';
 
@@ -906,7 +1152,7 @@ class _HistoryViewState extends State<HistoryView> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Split, merge and untrack apply at once.
+                      // Split, add inside, merge and untrack apply at once.
                       Row(
                         children: [
                           Expanded(
@@ -916,6 +1162,20 @@ class _HistoryViewState extends State<HistoryView> {
                             ),
                           ),
                           const SizedBox(width: 6),
+                          Expanded(
+                            child: SheetOutlineButton(
+                              label: 'Add inside…',
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                _openAddInsideSheet(record);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
                           Expanded(
                             child: SheetOutlineButton(
                               label: 'Merge next',

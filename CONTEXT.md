@@ -42,6 +42,10 @@ _Avoid_: Repeat, same as last, merge
 The start or end instant of one Record. Correcting the past moves an Edge: only that Record changes, the time it gives up becomes an Untracked Record (joining an adjacent Untracked span or the open Untracked stretch when one is there), and it may grow only into time that is already Untracked. A Record that would cross local midnight is split there.
 _Avoid_: Boundary, cut, handle
 
+**Add inside**:
+Putting a different Activity in the middle of an existing closed Record, from the edit sheet: Commute 11:30–13:30 with Lunch 12:00–13:00 becomes Commute 11:30–12:00, Lunch 12:00–13:00, Commute 13:00–13:30, in one step. Only the Record it goes into changes. The inner Record starts with no note; the outer pieces keep the original's Activity, note and tags (or stay Untracked). A range touching the start or end leaves one outer piece; one covering the whole Record is a change of Activity instead.
+_Avoid_: Insert, carve, nest
+
 **MidnightSplit**:
 The division of any Record or Lap that crosses midnight into two, at 00:00 in the zone the user is in when that midnight occurs. An edit that pushes a Record across midnight is split the same way.
 _Avoid_: Rollover, day wrap

@@ -53,6 +53,15 @@ abstract class RecordCommands {
   Future<Record?> merge(String leftRecordId, String rightRecordId);
 
   Future<Record?> splitRecord(String recordId, int atEpochMs);
+
+  /// Puts [activityId] inside [hostRecordId] from [startEpochMs] to
+  /// [endEpochMs], splitting the host around it. See [DayRecorder.insertInside].
+  Future<Record?> insertInside(
+    String hostRecordId, {
+    required String activityId,
+    required int startEpochMs,
+    required int endEpochMs,
+  });
 }
 
 /// The phone's implementation: every command runs locally through
@@ -140,4 +149,16 @@ class PhoneRecordCommands implements RecordCommands {
   @override
   Future<Record?> splitRecord(String recordId, int atEpochMs) =>
       dayRecorder.splitRecord(recordId, atEpochMs);
+  @override
+  Future<Record?> insertInside(
+    String hostRecordId, {
+    required String activityId,
+    required int startEpochMs,
+    required int endEpochMs,
+  }) => dayRecorder.insertInside(
+    hostRecordId,
+    activityId: activityId,
+    startEpochMs: startEpochMs,
+    endEpochMs: endEpochMs,
+  );
 }
