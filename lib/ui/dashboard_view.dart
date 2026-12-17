@@ -457,13 +457,15 @@ class _DashboardViewState extends State<DashboardView>
     } catch (_) {}
   }
 
-  /// The Tags [activityId] usually carries, filled in the same way whether
-  /// the Lap is labeled from a suggestion or not.
+  /// The Tags [activityId] usually carries, filled in only where a note is
+  /// given: the note sheet and a note suggestion. Read from Records that
+  /// started before [beforeEpochMs], the open Lap's start by default.
   List<String> _learnedTags(
     String activityId, {
     List<String> people = const [],
     Iterable<Record>? records,
     String? contactTag,
+    int? beforeEpochMs,
   }) => suggestedTagIds(
     records ?? _noteRecords,
     activityId: activityId,
@@ -471,31 +473,20 @@ class _DashboardViewState extends State<DashboardView>
     contactTagId: contactTag ?? _contactTagId,
     feedback: _tagFeedback,
     beforeEpochMs:
-        _lap?.startedAtEpochMs ?? DateTime.now().millisecondsSinceEpoch,
+        beforeEpochMs ??
+        _lap?.startedAtEpochMs ??
+        DateTime.now().millisecondsSinceEpoch,
   );
 
   /// Labels the Lap with [activity] picked by hand (a block, a pin or the
-  /// filter), with the Tags it usually carries, and remembers them so later
-  /// edits to them count.
+  /// filter). No Tags are filled in: those come with "Add note".
   Future<void> _labelManually(Activity activity) async {
-    final tagIds = _learnedTags(activity.id);
-    final targetMs = _lap?.startedAtEpochMs;
-    final record = await _labelActivity(activity, tagIds: tagIds);
-    if (record == null || tagIds.isEmpty) return;
-    unawaited(
-      _recordFeedback(
-        activity,
-        SuggestionVote.tagged,
-        targetEpochMs: targetMs,
-        recordId: record.id,
-        tagIds: tagIds,
-      ),
-    );
+    await _labelActivity(activity);
   }
 
-  /// Labels the Lap from a suggestion, with the Tags it usually carries, then
-  /// remembers what was suggested so later edits count as feedback, and asks
-  /// whether it was a good suggestion.
+  /// Labels the Lap from a suggestion (with the Tags it usually carries when
+  /// it comes with a note), then remembers what was suggested so later edits
+  /// count as feedback, and asks whether it was a good suggestion.
   ///
   /// When the user edited the note first, [savedComment] and [savedTagIds] are
   /// what is logged, and the difference from what was suggested counts like
@@ -508,7 +499,12 @@ class _DashboardViewState extends State<DashboardView>
     List<String>? savedTagIds,
   }) async {
     final targetMs = _lap?.startedAtEpochMs;
-    final tagIds = _learnedTags(activity.id, people: people ?? const []);
+    // Tags are filled in only with a note: a note suggestion, or the note
+    // sheet the user saved. A plain suggestion logs no Tags.
+    final withNote = people != null || savedTagIds != null;
+    final tagIds = withNote
+        ? _learnedTags(activity.id, people: people ?? const [])
+        : const <String>[];
     final record = await _labelActivity(
       activity,
       comment: savedComment ?? comment,
@@ -525,7 +521,7 @@ class _DashboardViewState extends State<DashboardView>
       targetEpochMs: targetMs,
       recordId: record.id,
       comment: comment,
-      tagIds: tagIds,
+      tagIds: withNote ? tagIds : null,
     );
     unawaited(logged);
     if (!mounted) return;
@@ -605,9 +601,8 @@ class _DashboardViewState extends State<DashboardView>
       return;
     }
     final shown = _shownSuggestionKeys;
-    final tagIds = _learnedTags(last.id);
     try {
-      final record = await _commands.label(last.id, tags: tagIds);
+      final record = await _commands.label(last.id);
       await _loadData();
       if (record == null) {
         _showQueued('${last.name} is waiting for the phone.');
@@ -822,7 +817,9 @@ class _DashboardViewState extends State<DashboardView>
   }
 
   /// "Add note" on the undo bar: People, comment and Tags for the Record the
-  /// label just closed, saved through the annotate command.
+  /// label just closed, saved through the annotate command. A Record labeled
+  /// without Tags opens with the Tags its Activity usually carries; how they
+  /// are edited here counts as Tag feedback.
   Future<void> _addNote(Record record) async {
     setState(() => _undo = null);
     final activity = _activitiesById[record.activityId];
@@ -838,6 +835,19 @@ class _DashboardViewState extends State<DashboardView>
               record.timezoneId,
             )
           : '';
+      final contactTag = contactTagId(choices.tags);
+      final learned = record.tagIds.isEmpty
+          ? _learnedTags(
+              activityId,
+              people: peopleIn(
+                record.comment.isEmpty ? prefill : record.comment,
+              ),
+              records: choices.records,
+              contactTag: contactTag,
+              beforeEpochMs: record.startedAtEpochMs,
+            )
+          : const <String>[];
+      final startTags = record.tagIds.isEmpty ? learned : record.tagIds;
       final note = await showNoteSheet(
         context,
         activityName: activity?.name ?? 'Record',
@@ -849,12 +859,8 @@ class _DashboardViewState extends State<DashboardView>
         people: choices.people,
         initialComment: record.comment,
         initialTagIds: peopleIn(prefill).isEmpty
-            ? record.tagIds
-            : tagIdsWithContact(
-                record.tagIds,
-                contactTagId(choices.tags),
-                hasPeople: true,
-              ),
+            ? startTags
+            : tagIdsWithContact(startTags, contactTag, hasPeople: true),
         suggestedReading: prefill,
         suggestReading: (first) => suggestedReading(
           choices.records,
@@ -869,6 +875,17 @@ class _DashboardViewState extends State<DashboardView>
         comment: note.comment,
         tagIds: note.tagIds,
       );
+      if (saved != null && activity != null && learned.isNotEmpty) {
+        unawaited(
+          _recordFeedback(
+            activity,
+            SuggestionVote.tagged,
+            targetEpochMs: record.startedAtEpochMs,
+            recordId: record.id,
+            tagIds: learned,
+          ),
+        );
+      }
       await _loadData();
       if (saved == null) _showQueued('The note is waiting for the phone.');
     } catch (e) {

@@ -429,16 +429,17 @@ class WearableSyncService {
             return await _reject(action, IntentResult.reasonUnknownActivity);
           }
           final db = database;
+          final comment = action.comment ?? '';
           final record = await dayRecorder.label(
             activityId,
-            comment: action.comment ?? '',
-            // The same Tags a label on Today would get.
-            tags: db == null
+            comment: comment,
+            // Tags only come with a note, as on Today.
+            tags: db == null || comment.trim().isEmpty
                 ? const []
                 : await loadLearnedTagIds(
                     db,
                     activityId: activityId,
-                    comment: action.comment ?? '',
+                    comment: comment,
                     beforeEpochMs: action.timestampEpochMs,
                   ),
             atEpochMs: action.timestampEpochMs,

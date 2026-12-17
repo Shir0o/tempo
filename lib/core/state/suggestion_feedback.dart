@@ -454,8 +454,8 @@ String? _firstPerson(String comment) {
   return names.isEmpty ? null : names.first.toLowerCase();
 }
 
-/// [suggestedTagIds] for a label made away from the Today page (the
-/// notification or the watch), read from the same year of history and Tag
+/// [suggestedTagIds] for a label with a note made away from the Today page
+/// (the watch), read from the same year of history and Tag
 /// feedback, so a Record gets the same Tags however it was labeled. People
 /// come from [comment]. Reads nothing on failure: a label never waits on Tags.
 Future<List<String>> loadLearnedTagIds(

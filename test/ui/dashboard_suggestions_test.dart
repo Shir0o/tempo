@@ -195,7 +195,7 @@ void main() {
     },
   );
 
-  testWidgets('an Activity picked by hand gets the Tags it usually has', (
+  testWidgets('a tap logs no Tags; Add note fills in the usual ones', (
     WidgetTester tester,
   ) async {
     final db = await TempoDatabase.openInMemory(
@@ -257,7 +257,27 @@ void main() {
       orderBy: 'started_at_epoch_ms DESC',
       limit: 1,
     )).single;
-    expect(logged.tagIds, ['outside']);
+    expect(logged.tagIds, isEmpty);
+    expect(await SuggestionFeedbackStore.load(db), isEmpty);
+
+    // "Add note" opens with the Tags Walk usually has; saving keeps them.
+    await tester.tap(find.text('Add note').first);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Save'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final noted = (await db.getRecords(
+      activityId: 'walk',
+      orderBy: 'started_at_epoch_ms DESC',
+      limit: 1,
+    )).single;
+    expect(noted.id, logged.id);
+    expect(noted.tagIds, ['outside']);
     // Kept with the Record, so removing the Tag later counts against it.
     final stored = (await SuggestionFeedbackStore.load(db)).single;
     expect(stored.vote, SuggestionVote.tagged);
@@ -269,7 +289,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('a suggestion carries the Contact tag it always has', (
+  testWidgets('a plain suggestion logs no Tags, not even the Contact tag', (
     WidgetTester tester,
   ) async {
     final db = await TempoDatabase.openInMemory(
@@ -332,7 +352,7 @@ void main() {
       orderBy: 'started_at_epoch_ms DESC',
       limit: 1,
     )).single;
-    expect(logged.tagIds, contains('contact'));
+    expect(logged.tagIds, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
     dayRecorder.dispose();
