@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.12](https://github.com/Shir0o/tempo/compare/v1.27.11...v1.27.12) (2026-12-17)
+
+
+### Bug Fixes
+
+* **today:** fill in Tags only with Add note ([#207](https://github.com/Shir0o/tempo/issues/207)) ([ff3f8b8](https://github.com/Shir0o/tempo/commit/ff3f8b80b4bca2d8835c73e16c5d095577b56ab2))
+
 ## [1.27.11](https://github.com/Shir0o/tempo/compare/v1.27.10...v1.27.11) (2026-12-17)
 
 
