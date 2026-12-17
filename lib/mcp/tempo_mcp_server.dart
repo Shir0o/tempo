@@ -515,7 +515,7 @@ class TempoMcpServer {
         window.endMs,
       );
       if (overlapMs <= 0) continue;
-      final name = _activityName(record, activities);
+      final name = sanitizer.sanitize(_activityName(record, activities));
       final total = perActivity.putIfAbsent(name, () => _ActivityTotal());
       total.durationMs += overlapMs;
       total.recordCount += 1;
@@ -620,7 +620,7 @@ class TempoMcpServer {
           window.endMs,
         );
         if (overlapMs <= 0) continue;
-        final name = _activityName(record, activities);
+        final name = sanitizer.sanitize(_activityName(record, activities));
         perActivity[name] = (perActivity[name] ?? 0) + overlapMs;
       }
       for (final entry in perActivity.entries) {
@@ -1013,7 +1013,7 @@ class TempoMcpServer {
         'id': record.id,
         'activity': record.isUntracked
             ? null
-            : _activityName(record, activities),
+            : sanitizer.sanitize(_activityName(record, activities)),
         'is_untracked': record.isUntracked,
         'started_at': _isoUtc(record.startedAtEpochMs),
         'ended_at': _isoUtc(record.endedAtEpochMs),
@@ -1025,7 +1025,9 @@ class TempoMcpServer {
         'duration_ms': record.elapsedMs,
         'duration_seconds': record.elapsedMs ~/ 1000,
         'comment': sanitizer.sanitize(record.comment),
-        'tags': record.tagIds.map((id) => tags[id] ?? id).toList(),
+        'tags': record.tagIds
+            .map((id) => sanitizer.sanitize(tags[id] ?? id))
+            .toList(),
       };
     }).toList();
   }

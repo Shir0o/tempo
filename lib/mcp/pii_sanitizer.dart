@@ -28,14 +28,34 @@ class PIISanitizer {
     r'(?:(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b|(?:\+\d{10,14})\b)',
   );
 
+  /// A single name word: Unicode letters and combining marks, with internal
+  /// apostrophes (straight or curly) and hyphens.
+  static const String _nameWord = r"[\p{L}\p{M}][\p{L}\p{M}'’\-]*";
+
+  /// An initial such as `A.`, which may sit before, between, or after words.
+  static const String _initial = r"\p{L}\.";
+
+  /// Up to two words, with any number of initials around them. A trailing
+  /// "and" is a list separator, never the second word of a name.
+  static const String _namePattern =
+      "(?:$_initial\\s+)*$_nameWord(?:\\s+$_initial)*"
+      "(?:\\s+(?!and\\b)$_nameWord)?(?:\\s+$_initial)*";
+
+  /// Separators between names in a list: comma, ampersand, or "and".
+  static const String _separatorPattern = r"(?:\s*,\s*|\s*&\s*|\s+and\s+)";
+
   static final RegExp _contactMarkerRegex = RegExp(
-    r'(\b(?:w\/|with)\s+)([A-Za-z]+(?:\s+[A-Za-z]+)?)((?:,\s+[A-Za-z]+(?:\s+[A-Za-z]+)?)*)',
+    '(\\b(?:w\\/|with)\\s+)($_namePattern)'
+    '((?:$_separatorPattern$_namePattern)*)',
     caseSensitive: false,
+    unicode: true,
   );
 
-  /// One `, Name` continuation inside a matched name list.
+  /// One separator + name continuation inside a matched name list.
   static final RegExp _listNameRegex = RegExp(
-    r'(,\s+)([A-Za-z]+(?:\s+[A-Za-z]+)?)',
+    '($_separatorPattern)($_namePattern)',
+    caseSensitive: false,
+    unicode: true,
   );
 
   PIISanitizer({this.enabled = true});

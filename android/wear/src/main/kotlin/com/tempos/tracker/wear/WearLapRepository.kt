@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
@@ -63,8 +65,7 @@ data class WatchAction(
 class WearLapRepository private constructor(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences("tempo_wear_prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = encryptedPrefs(context)
 
     private val _lap = MutableStateFlow(loadLap())
     val lap: StateFlow<LapState> = _lap.asStateFlow()
@@ -110,12 +111,57 @@ class WearLapRepository private constructor(private val context: Context) {
         private const val PREF_DEVICE_ID = "device_id"
         private const val TILE_SLOT_COUNT = 3
 
+        /** Plaintext store from before encryption; read once to migrate. */
+        private const val LEGACY_PREFS = "tempo_wear_prefs"
+
+        /** Keystore-backed store for the Lap, Activities and offline queue. */
+        private const val SECURE_PREFS = "tempo_wear_prefs_secure"
+
         /** The queue holds 50 actions; beyond that the oldest is dropped. */
         private const val MAX_PENDING_ACTIONS = 50
         private const val NOTICE_DEDUPE_MS = 2_000L
 
         @Volatile
         private var instance: WearLapRepository? = null
+
+        private fun encryptedPrefs(context: Context): SharedPreferences {
+            val appContext = context.applicationContext
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+            val secure = EncryptedSharedPreferences.create(
+                SECURE_PREFS,
+                masterKeyAlias,
+                appContext,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            migrateLegacyPrefs(appContext, secure)
+            return secure
+        }
+
+        /** Moves any plaintext prefs into [secure] once, then clears the old file. */
+        private fun migrateLegacyPrefs(context: Context, secure: SharedPreferences) {
+            val legacy = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+            val entries = legacy.all
+            if (entries.isEmpty() || secure.all.isNotEmpty()) return
+            val editor = secure.edit()
+            for ((key, value) in entries) {
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> ->
+                        editor.putStringSet(
+                            key,
+                            value.filterIsInstance<String>().toSet()
+                        )
+                    else -> Unit
+                }
+            }
+            editor.apply()
+            legacy.edit().clear().apply()
+        }
 
         fun getInstance(context: Context): WearLapRepository {
             return instance ?: synchronized(this) {

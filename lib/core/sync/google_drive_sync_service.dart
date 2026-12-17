@@ -136,8 +136,8 @@ class GoogleDriveSyncService {
       _lastError = null;
       return true;
     } catch (e) {
-      _lastError = e.toString();
-      debugPrint('Google Drive session restore failed: $e');
+      _lastError = 'Google Drive session restore failed.';
+      debugPrint('Google Drive session restore failed');
       return false;
     }
   }
@@ -156,8 +156,8 @@ class GoogleDriveSyncService {
       _lastError = null;
       return true;
     } catch (e) {
-      _lastError = e.toString();
-      debugPrint('Google Drive Sign-In error: $e');
+      _lastError = 'Google Drive Sign-In failed.';
+      debugPrint('Google Drive Sign-In failed');
       return false;
     }
   }
@@ -334,7 +334,9 @@ class GoogleDriveSyncService {
       }
       return id;
     } catch (e) {
-      _lastError = e.toString();
+      _lastError = e is GoogleDriveAccessExpiredException
+          ? e.toString()
+          : 'Google Drive sync failed.';
       rethrow;
     }
   }
@@ -346,7 +348,7 @@ class GoogleDriveSyncService {
       try {
         await syncCsvToDrive(exportedFile);
       } catch (e) {
-        debugPrint('Auto-sync CSV to Drive failed: $e');
+        debugPrint('Auto-sync CSV to Drive failed');
       }
     };
   }

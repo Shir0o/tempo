@@ -1,7 +1,10 @@
 package com.tempos.tracker
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
 import com.google.android.gms.wearable.DataMap
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +18,11 @@ import org.json.JSONObject
 object WatchActionInbox {
     private const val TAG = "WatchActionInbox"
     private const val PREFS = "tempo_watch_actions"
+    private const val SECURE_PREFS = "tempo_watch_actions_secure"
     private const val KEY_PENDING = "pending_actions"
+
+    @Volatile
+    private var cachedPrefs: SharedPreferences? = null
 
     /** Bounded like the watch queue, so the inbox cannot grow without limit. */
     private const val MAX_PENDING = 100
@@ -78,8 +85,34 @@ object WatchActionInbox {
         queue
     }
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context): SharedPreferences {
+        cachedPrefs?.let { return it }
+        synchronized(this) {
+            cachedPrefs?.let { return it }
+            val appContext = context.applicationContext
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+            val secure = EncryptedSharedPreferences.create(
+                SECURE_PREFS,
+                masterKeyAlias,
+                appContext,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            migrateLegacyPrefs(appContext, secure)
+            cachedPrefs = secure
+            return secure
+        }
+    }
+
+    /** Moves any plaintext pending actions into [secure] once, then clears the old file. */
+    private fun migrateLegacyPrefs(context: Context, secure: SharedPreferences) {
+        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pending = legacy.getString(KEY_PENDING, null) ?: return
+        if (!secure.contains(KEY_PENDING)) {
+            secure.edit().putString(KEY_PENDING, pending).apply()
+        }
+        legacy.edit().clear().apply()
+    }
 
     private fun read(context: Context): List<Map<String, Any?>> {
         val raw = prefs(context).getString(KEY_PENDING, null) ?: return emptyList()

@@ -165,6 +165,40 @@ void main() {
       );
     });
 
+    test('masks unicode names with apostrophes, hyphens, and initials', () {
+      expect(
+        sanitizer.sanitize('Dinner w/ José Álvarez'),
+        equals('Dinner w/ [Contact-1]'),
+      );
+      expect(
+        sanitizer.sanitize("Call with O'Brien"),
+        equals('Call with [Contact-2]'),
+      );
+      expect(
+        sanitizer.sanitize('Lunch w/ Jean-Luc Picard'),
+        equals('Lunch w/ [Contact-3]'),
+      );
+      expect(
+        sanitizer.sanitize('1:1 w/ A. B. Smith'),
+        equals('1:1 w/ [Contact-4]'),
+      );
+      expect(
+        sanitizer.sanitize('Sync with D’Angelo'),
+        equals('Sync with [Contact-5]'),
+      );
+    });
+
+    test('masks names separated by ampersand or "and"', () {
+      expect(
+        sanitizer.sanitize('Coffee w/ Ana & Lee'),
+        equals('Coffee w/ [Contact-1] & [Contact-2]'),
+      );
+      expect(
+        sanitizer.sanitize('Lunch with Ana and Lee'),
+        equals('Lunch with [Contact-1] and [Contact-2]'),
+      );
+    });
+
     test('reset clears contact counter and mapping', () {
       sanitizer.sanitize('w/ Alice Smith');
       expect(sanitizer.contactMap['alice smith'], equals('[Contact-1]'));

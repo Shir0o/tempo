@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/state/day_recorder.dart';
@@ -56,6 +57,8 @@ void main() {
           updatedAtEpochMs: 1000000000,
         ),
       );
+
+      await db.setSetting(DeepLinkService.automationSetting, 'true');
 
       dayRecorder = DayRecorder(
         database: db,
@@ -140,6 +143,44 @@ void main() {
           hasLength(activitiesBefore.length),
         );
       });
+
+      test('refuses deep links when external automation is off', () async {
+        await db.setSetting(DeepLinkService.automationSetting, 'false');
+        mockTime += 60000;
+        final lapStart = dayRecorder.lap!.startedAtEpochMs;
+
+        final start = await deepLinkService.handleUrl(
+          'tempo://start?activity=Coding',
+        );
+        final split = await deepLinkService.handleUrl('tempo://split');
+
+        expect(start, isFalse);
+        expect(split, isFalse);
+        expect(deepLinkService.lastError, contains('automation'));
+        expect(await db.getRecords(), isEmpty);
+        expect(dayRecorder.lap!.startedAtEpochMs, equals(lapStart));
+      });
+
+      test(
+        'refusal log carries a stable code, not the raw identifier',
+        () async {
+          final logs = <String>[];
+          final previous = debugPrint;
+          debugPrint = (message, {wrapWidth}) {
+            if (message != null) logs.add(message);
+          };
+          addTearDown(() => debugPrint = previous);
+
+          final success = await deepLinkService.handleUrl(
+            'tempo://start?activity=Guitar%20Practice',
+          );
+
+          expect(success, isFalse);
+          final joined = logs.join('\n');
+          expect(joined, contains('unknown_activity'));
+          expect(joined, isNot(contains('Guitar')));
+        },
+      );
 
       test('supports activity UUID lookup directly', () async {
         final success = await deepLinkService.handleUrl(

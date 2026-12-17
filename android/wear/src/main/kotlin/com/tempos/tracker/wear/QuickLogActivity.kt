@@ -124,8 +124,10 @@ class QuickLogActivity : ComponentActivity() {
         val repository = WearLapRepository.getInstance(this)
 
         // A tile slot names its Activity: label the Lap, confirm, and exit.
+        // Only the system launching our tile or our own app may supply the
+        // label extra; any other caller gets the normal picker instead.
         val labelId = intent?.getStringExtra(EXTRA_LABEL_ACTIVITY_ID)
-        if (!labelId.isNullOrEmpty()) {
+        if (!labelId.isNullOrEmpty() && isTrustedCaller()) {
             // The launch intent is re-delivered when the Activity is recreated
             // (a configuration change, or the watch waking from ambient). One
             // tap labels once: a second label would close a zero-length Record
@@ -184,6 +186,16 @@ class QuickLogActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    /**
+     * Whether the label extra came from this app or the system that launches
+     * the tile. Any other caller gets the normal picker and cannot mutate the
+     * Lap.
+     */
+    private fun isTrustedCaller(): Boolean {
+        val uid = launchedFromUid
+        return uid == applicationInfo.uid || uid == android.os.Process.SYSTEM_UID
     }
 }
 

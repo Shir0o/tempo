@@ -321,7 +321,7 @@ class BackupService {
     try {
       await action();
     } catch (e) {
-      debugPrint('Backup: $e');
+      debugPrint('Backup: guard failed');
     }
   }
 
@@ -534,8 +534,8 @@ class BackupService {
       // continuous; refusing here would punish the user for an old write.
       try {
         await _checkCoverage(snapshot);
-      } on BackupVerificationException catch (error) {
-        debugPrint('Backup: coverage warning: $error');
+      } on BackupVerificationException {
+        debugPrint('Backup: coverage warning');
       }
       return (schemaVersion: schemaVersion, verifiedSeq: verifiedSeq);
     } finally {
@@ -691,7 +691,7 @@ class BackupService {
       try {
         await destination.delete(p.posix.join(directory, stray));
       } catch (e) {
-        debugPrint('Backup: could not remove $stray: $e');
+        debugPrint('Backup: stray removal failed');
       }
     }
 
@@ -719,7 +719,7 @@ class BackupService {
     } catch (e) {
       // A missing or unreadable manifest is rebuilt from the next verified
       // write; the generations themselves are untouched.
-      debugPrint('Backup manifest unreadable: $e');
+      debugPrint('Backup manifest unreadable');
       return empty;
     }
   }

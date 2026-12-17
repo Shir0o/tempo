@@ -3,6 +3,13 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- The ongoing Lap notification (Android 13+ asks at runtime). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- External automation (Tasker, NFC, Bluetooth triggers) may send label
+         broadcasts only from callers signed with this app's key. -->
+    <permission
+        android:name="com.tempos.tracker.permission.SEND_AUTOMATION"
+        android:protectionLevel="signature"/>
+
     <application
         android:allowBackup="false"
         android:label="tempo"
@@ -39,10 +46,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Broadcast receiver for external automation (Tasker, NFC, Bluetooth triggers) -->
+        <!-- Broadcast receiver for external automation (Tasker, NFC, Bluetooth
+             triggers). Signature-protected so only same-signature callers can
+             deliver label extras, and the Dart side requires the External
+             automation opt-in before touching the Lap. -->
         <receiver
             android:name=".TempoBroadcastReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.tempos.tracker.permission.SEND_AUTOMATION">
             <intent-filter>
                 <action android:name="app.tempo.action.START_TIMER" />
                 <action android:name="app.timetracker.action.START_TIMER" />
