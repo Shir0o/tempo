@@ -546,6 +546,69 @@ void main() {
       },
     );
 
+    test(
+      'read tools sanitize Activity names and tag names as well as comments',
+      () async {
+        await db.insertActivity(
+          const Activity(
+            id: 'act-contact-call',
+            name: 'Call with Alice Wu',
+            colorHex: '#9C27B0',
+            createdAtEpochMs: 0,
+            updatedAtEpochMs: 0,
+          ),
+        );
+        await db.insertTag(
+          const Tag(
+            id: 'tag-person',
+            name: 'w/ Bob Jones',
+            createdAtEpochMs: 0,
+            updatedAtEpochMs: 0,
+          ),
+        );
+        final start = wallMs(laZone, 2026, 11, 4, 9);
+        await insertRecord(
+          id: 'r-pii-labels',
+          activityId: 'act-contact-call',
+          startMs: start,
+          endMs: start + hourMs,
+          comment: 'Phone with Carol Diaz',
+          tagIds: ['tag-person'],
+        );
+
+        final timeline = payloadOf(
+          await callTool(server, 'get_day_timeline', {
+            'date': '2026-11-04',
+            'timezone': laZone,
+          }),
+        );
+        final record =
+            (timeline['records'] as List).first as Map<String, dynamic>;
+        expect(record['activity'], contains('[Contact-'));
+        expect(record['activity'], isNot(contains('Alice')));
+        expect(
+          (record['tags'] as List).any(
+            (tag) => tag.toString().contains('[Contact-'),
+          ),
+          isTrue,
+        );
+        expect(record['comment'], isNot(contains('Carol')));
+
+        final perActivity = payloadOf(
+          await callTool(server, 'get_time_per_activity', {
+            'start_date': '2026-11-04',
+            'end_date': '2026-11-04',
+            'timezone': laZone,
+          }),
+        );
+        final names = (perActivity['time_per_activity'] as List)
+            .map((entry) => (entry as Map)['activity'].toString())
+            .toList();
+        expect(names.any((name) => name.contains('[Contact-')), isTrue);
+        expect(names.any((name) => name.contains('Alice')), isFalse);
+      },
+    );
+
     test('label_lap refuses an unknown Activity without creating it', () async {
       var clock = wallMs(laZone, 2026, 11, 3, 8);
       final recorder = DayRecorder(

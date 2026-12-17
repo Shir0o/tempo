@@ -24,6 +24,10 @@ class DeepLinkService {
   static const String channelName = 'com.tempos.tracker/deeplink';
   static const Set<String> supportedSchemes = {'tempo', 'timetracker'};
 
+  /// Setting key for the user's opt-in to external automation. Off (unset) by
+  /// default: a link from another app is refused until the user turns it on.
+  static const String automationSetting = 'automation_enabled';
+
   final RecordCommands commands;
   final TempoDatabase database;
   final MethodChannel _channel;
@@ -88,13 +92,13 @@ class DeepLinkService {
   Future<bool> handleUrl(String urlString) async {
     _lastError = null;
     if (urlString.trim().isEmpty) {
-      return _refuse('The link is empty.');
+      return _refuse('empty_link', 'The link is empty.');
     }
     try {
       final uri = Uri.parse(urlString.trim());
       return await handleUri(uri);
     } catch (_) {
-      return _refuse('The link could not be parsed.');
+      return _refuse('unparseable_link', 'The link could not be parsed.');
     }
   }
 
@@ -103,7 +107,14 @@ class DeepLinkService {
     _lastError = null;
     final scheme = uri.scheme.toLowerCase();
     if (!supportedSchemes.contains(scheme)) {
-      return _refuse('Unsupported link scheme "$scheme".');
+      return _refuse(
+        'unsupported_scheme',
+        'Unsupported link scheme "$scheme".',
+      );
+    }
+
+    if (await database.getSetting(automationSetting) != 'true') {
+      return _refuse('automation_disabled', 'External automation is off.');
     }
 
     final action = _extractAction(uri);
@@ -113,14 +124,18 @@ class DeepLinkService {
       case 'split':
         return await _handleSplit();
       default:
-        return _refuse('Unsupported link action "$action".');
+        return _refuse(
+          'unsupported_action',
+          'Unsupported link action "$action".',
+        );
     }
   }
 
-  /// Records and reports a refusal without changing the Lap.
-  bool _refuse(String message) {
+  /// Records and reports a refusal without changing the Lap. Logs carry the
+  /// stable [code] only; [message] may name an identifier for the UI.
+  bool _refuse(String code, String message) {
     _lastError = message;
-    debugPrint('Tempo deep link refused: $message');
+    debugPrint('Tempo deep link refused: $code');
     onError?.call(message);
     return false;
   }
@@ -138,13 +153,13 @@ class DeepLinkService {
   Future<bool> _handleStart(Uri uri) async {
     final activityParam = uri.queryParameters['activity'];
     if (activityParam == null || activityParam.trim().isEmpty) {
-      return _refuse('A start link needs an Activity.');
+      return _refuse('missing_activity', 'A start link needs an Activity.');
     }
 
     final identifier = activityParam.trim();
     final activity = await _findActivity(identifier);
     if (activity == null) {
-      return _refuse('Unknown Activity "$identifier".');
+      return _refuse('unknown_activity', 'Unknown Activity "$identifier".');
     }
 
     final comment = uri.queryParameters['comment'] ?? '';

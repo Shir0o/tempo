@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_version.dart';
 import '../../core/backup/backup_destination.dart';
 import '../../core/backup/backup_service.dart';
+import '../../core/deep_link_service.dart';
 import '../../core/export/csv_export_engine.dart';
 import '../../core/import/stt_import_service.dart';
 import '../../core/state/day_recorder.dart';
@@ -64,6 +65,7 @@ class _SettingsViewState extends State<SettingsView> {
   // row render without a database read on every frame.
   bool _backupEnabled = false;
   bool _redactComments = false;
+  bool _automationEnabled = false;
   String _destinationLocator = '';
   int _generations = 5;
   BackupDestination? _destination;
@@ -87,6 +89,7 @@ class _SettingsViewState extends State<SettingsView> {
     _loadActivities();
     _loadFeedbackCount();
     _loadExportSettings();
+    _loadAutomationSetting();
     _loadBackupSettings();
     widget.todayOrder?.addListener(_onTodayOrderChanged);
     // main() already starts this; the same attempt is shared. Redraw when it
@@ -117,6 +120,29 @@ class _SettingsViewState extends State<SettingsView> {
       if (mounted) setState(() => _redactComments = redact == 'true');
     } catch (_) {
       // The export setting is optional; a read failure keeps the default.
+    }
+  }
+
+  Future<void> _loadAutomationSetting() async {
+    try {
+      final enabled = await widget.database.getSetting(
+        DeepLinkService.automationSetting,
+      );
+      if (mounted) setState(() => _automationEnabled = enabled == 'true');
+    } catch (_) {
+      // Optional; a read failure keeps external automation off.
+    }
+  }
+
+  Future<void> _setAutomation(bool value) async {
+    setState(() => _automationEnabled = value);
+    try {
+      await widget.database.setSetting(
+        DeepLinkService.automationSetting,
+        value ? 'true' : 'false',
+      );
+    } catch (_) {
+      _setStatus('Could not save the automation setting.');
     }
   }
 
@@ -821,6 +847,16 @@ class _SettingsViewState extends State<SettingsView> {
                 subtitle: 'Bring in records from a file',
                 opensPage: true,
                 onTap: () => _openPage('Import', _buildImportPage),
+              ),
+              _SettingsRow(
+                title: 'External automation',
+                subtitle:
+                    'Allow tempo:// links and broadcast intents to label '
+                    'the open Lap',
+                trailing: Switch(
+                  value: _automationEnabled,
+                  onChanged: _setAutomation,
+                ),
               ),
             ]),
             const SizedBox(height: 24),
