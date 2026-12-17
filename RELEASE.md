@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.11](https://github.com/Shir0o/tempo/compare/v1.27.10...v1.27.11) (2026-12-17)
+
+
+### Bug Fixes
+
+* **privacy:** close PII sanitizer, automation, prefs and log gaps (closes [#201](https://github.com/Shir0o/tempo/issues/201)) ([#205](https://github.com/Shir0o/tempo/issues/205)) ([25a9450](https://github.com/Shir0o/tempo/commit/25a9450effdfed49f3f72e85bb00c1cb932be31f))
+
 ## [1.27.10](https://github.com/Shir0o/tempo/compare/v1.27.9...v1.27.10) (2026-12-16)
 
 
