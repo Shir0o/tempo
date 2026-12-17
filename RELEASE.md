@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/Shir0o/tempo/compare/v1.27.12...v1.28.0) (2026-12-17)
+
+
+### Features
+
+* **history:** add inside — put an Activity in the middle of a Record ([#209](https://github.com/Shir0o/tempo/issues/209)) ([ba404fb](https://github.com/Shir0o/tempo/commit/ba404fb96e41dbe8e84b4fa1d1f1ee1cb8633ed3))
+
 ## [1.27.12](https://github.com/Shir0o/tempo/compare/v1.27.11...v1.27.12) (2026-12-17)
 
 
