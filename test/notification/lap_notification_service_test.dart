@@ -180,7 +180,7 @@ void main() {
       },
     );
 
-    test('a chip tap fills in the Tags the Activity usually has', () async {
+    test('a chip tap logs none of the usual Tags', () async {
       await db.insertTag(
         const Tag(
           id: 't1',
@@ -211,7 +211,7 @@ void main() {
         activityId: 'a',
         startedAfter: lapStart - 1,
       )).single;
-      expect(labeled.tagIds, ['t1']);
+      expect(labeled.tagIds, isEmpty);
     });
 
     test('Still grows the last Record and Undo shrinks it back', () async {
