@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/Shir0o/tempo/compare/v1.28.0...v1.28.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **history:** keep Around tile names whole and put Start beside End ([#203](https://github.com/Shir0o/tempo/issues/203)) ([acf4067](https://github.com/Shir0o/tempo/commit/acf4067d2ac4759ef61db8f0f65fac0a5f30c8c9))
+
 ## [1.28.0](https://github.com/Shir0o/tempo/compare/v1.27.12...v1.28.0) (2026-12-17)
 
 
