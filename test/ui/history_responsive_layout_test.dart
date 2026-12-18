@@ -268,8 +268,14 @@ void main() {
       final text = find.text(name).first;
       final paragraph = tester.renderObject<RenderParagraph>(text);
       expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+      final lineTops = paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: name.length),
+          )
+          .map((box) => box.top)
+          .toSet();
       expect(
-        paragraph.computeLineMetrics().length,
+        lineTops.length,
         lessThanOrEqualTo(name.split(' ').length),
         reason: name,
       );

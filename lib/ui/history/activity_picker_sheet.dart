@@ -300,10 +300,10 @@ double _fitWordsFontSize(
     return max;
   }
 
-  // Never below 11 on screen, however long the word.
-  final floor = 11 / textScaler.scale(14) * 14;
+  // Never below 8 on screen, however long the word.
+  final floor = 8 / textScaler.scale(14) * 14;
   var size = _suggestionNameStyle.fontSize!;
-  while (size - 0.5 >= floor && widest(size) > width) {
+  while (size - 0.5 >= floor && widest(size) > width - 1) {
     size -= 0.5;
   }
   return size;
