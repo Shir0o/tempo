@@ -719,7 +719,13 @@ class EdgeStepper extends StatelessWidget {
             ),
           ],
           if (!compact)
-            Row(children: [earlier, Expanded(child: timeButton), later]),
+            Row(
+              children: [
+                earlier,
+                Expanded(child: timeButton),
+                later,
+              ],
+            ),
           if (caption != null)
             Padding(
               padding: const EdgeInsets.only(left: 2),
@@ -953,8 +959,9 @@ class SheetChip extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TempoText.label.copyWith(
                         fontSize: height >= 36 ? 14 : 13,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
                         color: selected ? Colors.white : TempoColors.ink,
                       ),
                     ),
