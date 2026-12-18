@@ -618,8 +618,13 @@ class EdgeStepper extends StatelessWidget {
   /// names the zone) becomes the button.
   final VoidCallback? onPickZone;
 
+  /// Puts − and + under the time instead of either side of it, for a half
+  /// width too narrow to hold all three on one line.
+  final bool compact;
+
   const EdgeStepper({
     super.key,
+    this.compact = false,
     required this.overline,
     required this.time,
     this.caption,
@@ -633,6 +638,42 @@ class EdgeStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPickTime != null;
+    final earlier = _CircleStep(
+      symbol: '−',
+      semanticsLabel: '$edgeName 5 minutes earlier',
+      onTap: onEarlier,
+    );
+    final later = _CircleStep(
+      symbol: '+',
+      semanticsLabel: '$edgeName 5 minutes later',
+      onTap: onLater,
+    );
+    final timeButton = Semantics(
+      button: enabled,
+      label: '$edgeName $time, choose a time',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onPickTime,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                time,
+                style: TempoText.numeral.copyWith(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                  color: enabled ? TempoColors.ink : TempoColors.inkFaint,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -670,50 +711,21 @@ class EdgeStepper extends StatelessWidget {
                 ),
               ),
             ),
-          Row(
-            children: [
-              _CircleStep(
-                symbol: '−',
-                semanticsLabel: '$edgeName 5 minutes earlier',
-                onTap: onEarlier,
-              ),
-              Expanded(
-                child: Semantics(
-                  button: enabled,
-                  label: '$edgeName $time, choose a time',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    onTap: onPickTime,
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      height: 48,
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            time,
-                            style: TempoText.numeral.copyWith(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.8,
-                              color: enabled
-                                  ? TempoColors.ink
-                                  : TempoColors.inkFaint,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              _CircleStep(
-                symbol: '+',
-                semanticsLabel: '$edgeName 5 minutes later',
-                onTap: onLater,
-              ),
-            ],
-          ),
+          if (compact) ...[
+            timeButton,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [earlier, later],
+            ),
+          ],
+          if (!compact)
+            Row(
+              children: [
+                earlier,
+                Expanded(child: timeButton),
+                later,
+              ],
+            ),
           if (caption != null)
             Padding(
               padding: const EdgeInsets.only(left: 2),
@@ -940,12 +952,18 @@ class SheetChip extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    label,
-                    style: TempoText.label.copyWith(
-                      fontSize: height >= 36 ? 14 : 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: selected ? Colors.white : TempoColors.ink,
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TempoText.label.copyWith(
+                        fontSize: height >= 36 ? 14 : 13,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: selected ? Colors.white : TempoColors.ink,
+                      ),
                     ),
                   ),
                 ],

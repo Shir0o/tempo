@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/state/day_recorder.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
+import 'package:tempo/ui/history/activity_picker_sheet.dart';
 import 'package:tempo/ui/history/history_widgets.dart';
 import 'package:tempo/ui/history_view.dart';
 
@@ -132,7 +133,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Record edit sheet stacks Start and End steppers at 320 @ 1.6x', (
+  testWidgets('Record edit sheet puts Start beside End at 320 @ 1.6x', (
     tester,
   ) async {
     useNarrowLargeText(tester);
@@ -186,9 +187,10 @@ void main() {
     expect(steppers, findsNWidgets(2));
     final startRect = tester.getRect(steppers.at(0));
     final endRect = tester.getRect(steppers.at(1));
-    expect(endRect.top, greaterThanOrEqualTo(startRect.bottom));
-    expect(endRect.left, closeTo(startRect.left, 0.5));
+    expect(endRect.left, greaterThanOrEqualTo(startRect.right));
+    expect(endRect.top, closeTo(startRect.top, 0.5));
     expect(endRect.width, closeTo(startRect.width, 0.5));
+    expect(endRect.height, closeTo(startRect.height, 0.5));
 
     for (var i = 0; i < 2; i++) {
       final timeText = find.descendant(
@@ -220,5 +222,69 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     recorder.dispose();
     await db.close();
+  });
+
+  testWidgets('Around tiles break names only between words at 320 @ 1.6x', (
+    tester,
+  ) async {
+    useNarrowLargeText(tester);
+    const names = ['Morning Time', 'Grooming', 'Coordination'];
+    final suggestions = [
+      for (final (i, name) in names.indexed)
+        Activity(
+          id: 'a$i',
+          name: name,
+          colorHex: '#B39DDB',
+          createdAtEpochMs: 0,
+          updatedAtEpochMs: 0,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showActivityPicker(
+                context,
+                activities: suggestions,
+                categories: const [],
+                suggestions: suggestions,
+                currentId: null,
+                subtitle: '07:50–08:15',
+                aroundLabel: 'Around 07:50',
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    for (final name in names) {
+      // The tile comes before the list row with the same name.
+      final text = find.text(name).first;
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+      final lineTops = paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: name.length),
+          )
+          .map((box) => box.top)
+          .toSet();
+      expect(
+        lineTops.length,
+        lessThanOrEqualTo(name.split(' ').length),
+        reason: name,
+      );
+      final tile = find.ancestor(of: text, matching: find.byType(InkWell));
+      expect(
+        tester.getRect(text).bottom,
+        lessThanOrEqualTo(tester.getRect(tile.first).bottom),
+        reason: name,
+      );
+    }
   });
 }
