@@ -279,17 +279,6 @@ class _HistoryViewState extends State<HistoryView> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// The Record that starts exactly where [record] ends, if any.
-  Record? _nextRecord(Record record) {
-    for (final other in _records) {
-      if (other.id != record.id &&
-          other.startedAtEpochMs == record.endedAtEpochMs) {
-        return other;
-      }
-    }
-    return null;
-  }
-
   /// "Add inside": puts another Activity in the middle of [record], splitting
   /// it around the chosen window. Applies at once on confirm.
   Future<void> _openAddInsideSheet(Record record) async {
@@ -443,30 +432,33 @@ class _HistoryViewState extends State<HistoryView> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    EdgeStepper(
-                      overline: 'From · $zoneFrom',
-                      edgeName: 'From',
-                      time: clock(fromMs),
-                      onEarlier: fromMs - stepMs >= hostStart
-                          ? () => setModalState(() => fromMs -= stepMs)
-                          : null,
-                      onLater: fromMs + stepMs < toMs
-                          ? () => setModalState(() => fromMs += stepMs)
-                          : null,
-                      onPickTime: () => pickTime(true),
-                    ),
-                    const SizedBox(height: 8),
-                    EdgeStepper(
-                      overline: 'To · $zoneTo',
-                      edgeName: 'To',
-                      time: clock(toMs),
-                      onEarlier: toMs - stepMs > fromMs
-                          ? () => setModalState(() => toMs -= stepMs)
-                          : null,
-                      onLater: toMs + stepMs <= hostEnd
-                          ? () => setModalState(() => toMs += stepMs)
-                          : null,
-                      onPickTime: () => pickTime(false),
+                    EdgeTimesCard(
+                      children: [
+                        EdgeStepper(
+                          edgeName: 'From',
+                          zone: zoneFrom,
+                          time: clock(fromMs),
+                          onEarlier: fromMs - stepMs >= hostStart
+                              ? () => setModalState(() => fromMs -= stepMs)
+                              : null,
+                          onLater: fromMs + stepMs < toMs
+                              ? () => setModalState(() => fromMs += stepMs)
+                              : null,
+                          onPickTime: () => pickTime(true),
+                        ),
+                        EdgeStepper(
+                          edgeName: 'To',
+                          zone: zoneTo,
+                          time: clock(toMs),
+                          onEarlier: toMs - stepMs > fromMs
+                              ? () => setModalState(() => toMs -= stepMs)
+                              : null,
+                          onLater: toMs + stepMs <= hostEnd
+                              ? () => setModalState(() => toMs += stepMs)
+                              : null,
+                          onPickTime: () => pickTime(false),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -565,10 +557,9 @@ class _HistoryViewState extends State<HistoryView> {
   }
 
   /// The edit sheet. Start, end, Activity, note and tags are staged and
-  /// applied on Save; Split, Merge next and Untrack apply at once.
+  /// applied on Save; Split, Add inside and Untrack apply at once.
   Future<void> _openEditRecordDialog(Record record) async {
     final commentController = TextEditingController(text: record.comment);
-    final next = _nextRecord(record);
     final startClock = wallClockAt(record.timezoneId, record.startedAtEpochMs);
     final stepMs = const Duration(minutes: 5).inMilliseconds;
 
@@ -722,12 +713,60 @@ class _HistoryViewState extends State<HistoryView> {
         }
 
         Future<void> untrack(BuildContext context) async {
+          // The latest Record folds into the open Lap instead.
+          final joinsLap = widget.dayRecorder?.foldsIntoLap(record) ?? false;
+          final activity = _activitiesMap[record.activityId];
+          final endClock = wallClockAt(
+            record.endTimezoneId,
+            record.endedAtEpochMs,
+          );
           final confirm = await showDialog<bool>(
             context: context,
             builder: (dCtx) => AlertDialog(
               title: const Text('Make this time Untracked?'),
-              content: const Text(
-                'The time stays in your day, but it will need a label again.',
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Which Record this is, by its Activity and times.
+                  if (activity != null) ...[
+                    Row(
+                      children: [
+                        ActivityIcon(activity, size: 28),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            activity.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TempoText.body.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: TempoColors.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${DateFormat('HH:mm').format(startClock)}–'
+                          '${DateFormat('HH:mm').format(endClock)}',
+                          style: TempoText.label.copyWith(
+                            color: TempoColors.inkMuted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    joinsLap
+                        ? 'This is your latest Record, so it joins the open '
+                              'Lap. The Lap will read Untracked since '
+                              '${DateFormat('HH:mm').format(startClock)}.'
+                        : 'The time stays in your day, but it will need a '
+                              'label again.',
+                  ),
+                ],
               ),
               actions: [
                 TextButton(
@@ -833,12 +872,10 @@ class _HistoryViewState extends State<HistoryView> {
               setModalState(() => pendingActivityId = picked.id);
             }
 
-            EdgeStepper startStepper({required bool compact}) => EdgeStepper(
-              compact: compact,
-              overline:
-                  'Start · $startZoneLabel'
-                  '${startDayLabel == null ? '' : ' · $startDayLabel'}',
+            final startStepper = EdgeStepper(
               edgeName: 'Start',
+              zone: startZoneLabel,
+              day: startDayLabel,
               time: startTime,
               onPickZone: () async {
                 final zone = await pickZone(
@@ -864,12 +901,10 @@ class _HistoryViewState extends State<HistoryView> {
                 setModalState(() => pendingStartMs = ms);
               },
             );
-            EdgeStepper endStepper({required bool compact}) => EdgeStepper(
-              compact: compact,
-              overline:
-                  'End · $endZoneLabel'
-                  '${endDayLabel == null ? '' : ' · $endDayLabel'}',
+            final endStepper = EdgeStepper(
               edgeName: 'End',
+              zone: endZoneLabel,
+              day: endDayLabel,
               time: endTime,
               onPickZone: () async {
                 final zone = await pickZone(
@@ -995,34 +1030,18 @@ class _HistoryViewState extends State<HistoryView> {
                       // Edge steppers: each moves one edge of this Record.
                       // Time it gives up becomes Untracked; it only grows into
                       // time that is already Untracked.
-                      // Start and End always sit side by side. When half the
-                      // width is too tight for − time + on one line, each
-                      // stepper puts − and + under its time.
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final scale =
-                              MediaQuery.textScalerOf(context).scale(14) / 14;
-                          final compact =
-                              constraints.maxWidth < 330 ||
-                              (scale > 1.25 && constraints.maxWidth < 380);
-                          return IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: startStepper(compact: compact)),
-                                const SizedBox(width: 8),
-                                Expanded(child: endStepper(compact: compact)),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 6),
-                      // Live length, so moving an edge needs no arithmetic.
-                      DurationReadout(
-                        duration: durationStr,
-                        deltaMs: durationDeltaMs,
-                        caption: 'Only this Record changes',
+                      // Live length between them, so moving an edge needs
+                      // no arithmetic.
+                      EdgeTimesCard(
+                        children: [
+                          startStepper,
+                          DurationReadout(
+                            duration: durationStr,
+                            deltaMs: durationDeltaMs,
+                            caption: 'Only this Record changes',
+                          ),
+                          endStepper,
+                        ],
                       ),
                       const SizedBox(height: 14),
 
@@ -1145,7 +1164,7 @@ class _HistoryViewState extends State<HistoryView> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Split, add inside, merge and untrack apply at once.
+                      // Split, add inside and untrack apply at once.
                       Row(
                         children: [
                           Expanded(
@@ -1162,21 +1181,6 @@ class _HistoryViewState extends State<HistoryView> {
                                 Navigator.of(ctx).pop();
                                 _openAddInsideSheet(record);
                               },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SheetOutlineButton(
-                              label: 'Merge next',
-                              onPressed: next == null
-                                  ? null
-                                  : () => closeThenApply(
-                                      () => _commands.merge(record.id, next.id),
-                                    ),
                             ),
                           ),
                           const SizedBox(width: 6),

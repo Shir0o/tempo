@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/state/day_recorder.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
+import 'package:tempo/ui/activity_icon.dart';
 import 'package:tempo/ui/history/activity_picker_sheet.dart';
 import 'package:tempo/ui/history/history_widgets.dart';
 import 'package:tempo/ui/history_view.dart';
@@ -133,10 +134,19 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Record edit sheet puts Start beside End at 320 @ 1.6x', (
-    tester,
-  ) async {
-    useNarrowLargeText(tester);
+  Future<void> expectAlignedEdgeSteppers(
+    WidgetTester tester, {
+    required Size size,
+    required double textScale,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
     final db = await TempoDatabase.openInMemory(
       factory: databaseFactoryFfiNoIsolate,
     );
@@ -176,48 +186,141 @@ void main() {
 
     final recordBlock = find.byType(HistoryRecordBlock).first;
     await tester.ensureVisible(recordBlock);
-    // The block can be taller than the remaining viewport at 320 @ 1.6x, so
-    // its center may sit below the screen even after ensureVisible. Tap near
-    // its visible top edge instead of the off-screen center.
+    // The block can be taller than the remaining viewport on a narrow
+    // screen, so tap near its visible top edge.
     final recordRect = tester.getRect(recordBlock);
     await tester.tapAt(Offset(recordRect.center.dx, recordRect.top + 12));
     await tester.pumpAndSettle();
 
-    final steppers = find.byType(EdgeStepper);
-    expect(steppers, findsNWidgets(2));
-    final startRect = tester.getRect(steppers.at(0));
-    final endRect = tester.getRect(steppers.at(1));
-    expect(endRect.left, greaterThanOrEqualTo(startRect.right));
-    expect(endRect.top, closeTo(startRect.top, 0.5));
-    expect(endRect.width, closeTo(startRect.width, 0.5));
-    expect(endRect.height, closeTo(startRect.height, 0.5));
+    expect(find.byType(EdgeTimesCard), findsOneWidget);
+    expect(find.byType(EdgeStepper), findsNWidgets(2));
+    expect(find.text('Merge next'), findsNothing);
 
-    for (var i = 0; i < 2; i++) {
-      final timeText = find.descendant(
-        of: steppers.at(i),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Text &&
-              widget.data != null &&
-              RegExp(r'^\d{2}:\d{2}$').hasMatch(widget.data!),
-        ),
-      );
-      expect(timeText, findsOneWidget);
-      final fittedBox = find.ancestor(
-        of: timeText,
-        matching: find.byType(FittedBox),
-      );
-      expect(fittedBox, findsOneWidget);
-      final timeCenter = find.ancestor(
-        of: timeText,
-        matching: find.byType(Center),
-      );
-      expect(
-        tester.getSize(timeText).width,
-        lessThanOrEqualTo(tester.getSize(timeCenter.first).width),
-      );
-    }
+    double centerX(String label) =>
+        tester.getCenter(find.bySemanticsLabel(label)).dx;
+    expect(
+      centerX('End 5 minutes earlier'),
+      closeTo(centerX('Start 5 minutes earlier'), 0.5),
+    );
+    expect(
+      centerX('End 5 minutes later'),
+      closeTo(centerX('Start 5 minutes later'), 0.5),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.data != null &&
+            RegExp(r'^\d{2}:\d{2}$').hasMatch(widget.data!) &&
+            widget.style?.fontSize == 28,
+      ),
+      findsNWidgets(2),
+    );
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    recorder.dispose();
+    await db.close();
+  }
+
+  testWidgets('Record edit sheet lines up Start and End − and + on a phone', (
+    tester,
+  ) async {
+    await expectAlignedEdgeSteppers(
+      tester,
+      size: const Size(412, 915),
+      textScale: 1.0,
+    );
+  });
+
+  testWidgets(
+    'Record edit sheet lines up Start and End − and + at 320 @ 1.3x',
+    (tester) async {
+      await expectAlignedEdgeSteppers(
+        tester,
+        size: const Size(320, 568),
+        textScale: 1.3,
+      );
+    },
+  );
+
+  testWidgets('Untrack on the latest Record says it joins the open Lap', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final db = await TempoDatabase.openInMemory(
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    await db.insertActivity(
+      const Activity(
+        id: 'a0',
+        name: 'Coding',
+        colorHex: '#2196F3',
+        createdAtEpochMs: 0,
+        updatedAtEpochMs: 0,
+      ),
+    );
+    final now = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
+    final start = now - const Duration(hours: 2).inMilliseconds;
+    final end = start + const Duration(hours: 1).inMilliseconds;
+    await db.insertRecord(
+      Record(
+        id: 'r0',
+        activityId: 'a0',
+        startedAtEpochMs: start,
+        endedAtEpochMs: end,
+        timezoneId: 'UTC',
+        endTimezoneId: 'UTC',
+        createdAtEpochMs: start,
+        updatedAtEpochMs: start,
+      ),
+    );
+    await db.setLap(Lap(startedAtEpochMs: end, startedTimezoneId: 'UTC'));
+    final recorder = DayRecorder(
+      database: db,
+      nowUtcMs: () => now,
+      getTimezoneId: () => 'UTC',
+      autoSplitAtMidnight: false,
+    );
+    await recorder.initialize();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HistoryView(database: db, dayRecorder: recorder),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(HistoryRecordBlock).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Untrack'));
+    await tester.tap(find.text('Untrack'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'This is your latest Record, so it joins the open Lap. '
+        'The Lap will read Untracked since 10:00.',
+      ),
+      findsOneWidget,
+    );
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.byType(ActivityIcon)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('Coding')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('10:00–11:00')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     recorder.dispose();

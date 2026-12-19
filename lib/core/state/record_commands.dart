@@ -43,7 +43,8 @@ abstract class RecordCommands {
     String? endTimezoneId,
   });
 
-  /// Turns a Record into an Untracked Record in place.
+  /// Untracks a Record: the latest one folds back into the open Lap, any
+  /// other becomes an Untracked Record in place. See [DayRecorder.delete].
   Future<Record?> clear(String recordId);
 
   /// Reverses the most recent label or split on the phone, or the Record

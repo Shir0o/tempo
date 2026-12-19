@@ -137,7 +137,7 @@ void main() {
         second.startedAtEpochMs + 30000,
       );
       await expectTick(() => recorder.merge(second.id, later.id));
-      await expectTick(() => recorder.delete(second.id));
+      await expectTick(() => recorder.delete(first.id));
 
       expect(recorder.lap, equals(lap));
     },
@@ -925,26 +925,86 @@ void main() {
       expect(await db.getTombstones(), isEmpty);
     });
 
-    test('delete makes a Record Untracked without removing its time', () async {
+    test('delete makes a non-latest Record Untracked in place', () async {
       await recordTwoHours();
-      final before = await db.getRecordById(mealsRecord.id);
+      final before = await db.getRecordById(sleepRecord.id);
+      final lapBefore = recorder.lap;
 
-      final deleted = await recorder.delete(mealsRecord.id);
+      final deleted = await recorder.delete(sleepRecord.id);
 
-      expect(deleted.id, mealsRecord.id);
+      expect(deleted.id, sleepRecord.id);
       expect(deleted.isUntracked, isTrue);
       expect(deleted.comment, isEmpty);
       expect(deleted.tagIds, isEmpty);
       expect(deleted.startedAtEpochMs, before!.startedAtEpochMs);
       expect(deleted.endedAtEpochMs, before.endedAtEpochMs);
 
-      expect(await db.getRecordById(mealsRecord.id), isNotNull);
+      expect(await db.getRecordById(sleepRecord.id), isNotNull);
       expect(await db.getTombstones(), isEmpty);
+      expect(recorder.lap, lapBefore);
 
       final records = await db.getRecords(orderBy: 'started_at_epoch_ms ASC');
       expect(records, hasLength(2));
       final covered = records.fold<int>(0, (sum, r) => sum + r.elapsedMs);
       expect(covered, 4 * hourMs);
+    });
+
+    test('delete folds the latest Record back into the open Lap', () async {
+      await recordTwoHours();
+      expect(recorder.foldsIntoLap(mealsRecord), isTrue);
+      expect(recorder.foldsIntoLap(sleepRecord), isFalse);
+      final lapBefore = recorder.lap!;
+
+      await recorder.delete(mealsRecord.id);
+
+      expect(await db.getRecordById(mealsRecord.id), isNull);
+      final tombstones = await db.getTombstones();
+      expect(tombstones.single.entityId, mealsRecord.id);
+      expect(tombstones.single.entityType, 'record');
+
+      final lap = recorder.lap!;
+      expect(lap.startedAtEpochMs, mealsRecord.startedAtEpochMs);
+      expect(lap.startedTimezoneId, mealsRecord.timezoneId);
+      expect(lap.revision, lapBefore.revision + 1);
+      expect((await db.getLap())!.startedAtEpochMs, lap.startedAtEpochMs);
+
+      final records = await db.getRecords(orderBy: 'started_at_epoch_ms ASC');
+      expect(records.single.id, sleepRecord.id);
+      expect(records.single.endedAtEpochMs, lap.startedAtEpochMs);
+    });
+
+    test('delete folds an adjacent Untracked Record into the Lap', () async {
+      await recordTwoHours();
+      await recorder.delete(mealsRecord.id);
+      nowUtc = at(13);
+      final untracked = await recorder.split();
+      expect(untracked.isUntracked, isTrue);
+
+      await recorder.delete(untracked.id);
+
+      expect(await db.getRecordById(untracked.id), isNull);
+      expect(recorder.lap!.startedAtEpochMs, untracked.startedAtEpochMs);
+    });
+
+    test('delete keeps the Lap from crossing midnight', () async {
+      zoneId = 'America/Los_Angeles';
+      nowUtc = wallMs(zoneId, 2026, 6, 1, 22);
+      await recorder.initialize();
+      nowUtc = wallMs(zoneId, 2026, 6, 2, 1);
+      await recorder.applyMidnightSplits();
+      final midnight = wallMs(zoneId, 2026, 6, 2, 0);
+      final split = (await db.getRecords()).single;
+      await recorder.relabel(split.id, sleep.id);
+      final record = (await db.getRecordById(split.id))!;
+      expect(record.endedAtEpochMs, midnight);
+      expect(recorder.foldsIntoLap(record), isFalse);
+
+      final deleted = await recorder.delete(record.id);
+
+      expect(deleted.isUntracked, isTrue);
+      expect(await db.getRecordById(record.id), isNotNull);
+      expect(await db.getTombstones(), isEmpty);
+      expect(recorder.lap!.startedAtEpochMs, midnight);
     });
 
     test('relabel turns a Record back into an Untracked Record', () async {
@@ -982,11 +1042,11 @@ void main() {
       expect(engine.isExportScheduled, isTrue);
       await engine.exportImmediately();
 
-      await recorder.delete(mealsRecord.id);
+      await recorder.delete(sleepRecord.id);
       expect(engine.isExportScheduled, isTrue);
       await engine.exportImmediately();
 
-      await recorder.relabel(mealsRecord.id, meals.id);
+      await recorder.relabel(sleepRecord.id, meals.id);
       expect(engine.isExportScheduled, isTrue);
       await engine.exportImmediately();
     });
