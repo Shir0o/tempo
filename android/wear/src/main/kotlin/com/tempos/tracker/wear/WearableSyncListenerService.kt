@@ -57,7 +57,7 @@ class WearableSyncListenerService : WearableListenerService() {
                                 Log.d(TAG, "Received ${list.size} activities from phone")
                                 repository.saveActivities(list, tileIds)
                             } catch (e: Exception) {
-                                Log.e(TAG, "Failed to parse activities json", e)
+                                Log.e(TAG, "Failed to parse activities json: ${e.javaClass.simpleName}")
                             }
                         }
                     }

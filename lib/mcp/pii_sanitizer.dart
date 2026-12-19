@@ -35,11 +35,17 @@ class PIISanitizer {
   /// An initial such as `A.`, which may sit before, between, or after words.
   static const String _initial = r"\p{L}\.";
 
-  /// Up to two words, with any number of initials around them. A trailing
-  /// "and" is a list separator, never the second word of a name.
+  /// A capitalized name word for additional words past the third.
+  static const String _capitalizedNameWord =
+      r"[\p{Lu}\p{Lt}][\p{L}\p{M}'’\-]*";
+
+  /// Up to three words, with further capitalized words, and any number of
+  /// initials around them. A trailing "and" is a list separator, never a
+  /// word of a name, and lowercase words after the third stop trailing prose.
   static const String _namePattern =
       "(?:$_initial\\s+)*$_nameWord(?:\\s+$_initial)*"
-      "(?:\\s+(?!and\\b)$_nameWord)?(?:\\s+$_initial)*";
+      "(?:\\s+(?!and\\b)$_nameWord)?(?:\\s+(?!and\\b)$_nameWord)?"
+      "(?:\\s+(?!and\\b)$_capitalizedNameWord)*(?:\\s+$_initial)*";
 
   /// Separators between names in a list: comma, ampersand, or "and".
   static const String _separatorPattern = r"(?:\s*,\s*|\s*&\s*|\s+and\s+)";

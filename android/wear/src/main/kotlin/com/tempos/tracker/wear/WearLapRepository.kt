@@ -142,9 +142,10 @@ class WearLapRepository private constructor(private val context: Context) {
         private fun migrateLegacyPrefs(context: Context, secure: SharedPreferences) {
             val legacy = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
             val entries = legacy.all
-            if (entries.isEmpty() || secure.all.isNotEmpty()) return
+            if (entries.isEmpty()) return
             val editor = secure.edit()
             for ((key, value) in entries) {
+                if (secure.contains(key)) continue
                 when (value) {
                     is String -> editor.putString(key, value)
                     is Long -> editor.putLong(key, value)
@@ -210,7 +211,7 @@ class WearLapRepository private constructor(private val context: Context) {
             }
             if (list.isEmpty()) defaultActivities() else list
         } catch (e: Exception) {
-            Log.e(TAG, "Error loading activities from prefs", e)
+            Log.e(TAG, "Error loading activities from prefs: ${e.javaClass.simpleName}")
             defaultActivities()
         }
     }
@@ -232,7 +233,7 @@ class WearLapRepository private constructor(private val context: Context) {
                 colorHex = obj.optString("colorHex", "#4CAF50")
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Error loading last activity from prefs", e)
+            Log.e(TAG, "Error loading last activity from prefs: ${e.javaClass.simpleName}")
             null
         }
     }

@@ -295,7 +295,7 @@ class MainActivity : FlutterActivity(), DataClient.OnDataChangedListener, Messag
                 val json = JSONObject(String(messageEvent.data, Charsets.UTF_8))
                 dispatchWatchAction(WatchActionInbox.fromMessage(json))
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to parse RPC message action", e)
+                Log.e(TAG, "Failed to parse RPC message action: ${e.javaClass.simpleName}")
             }
         }
     }
