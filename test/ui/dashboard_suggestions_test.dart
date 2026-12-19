@@ -71,6 +71,11 @@ void main() {
     expect(find.text('PINNED'), findsOneWidget);
     expect(find.byKey(const ValueKey('pinned-chip-pin')), findsOneWidget);
     expect(find.byKey(const ValueKey('suggested-chip-pin')), findsNothing);
+    // Pins sit in the Lap panel, above the heading and the suggestions.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('pinned-chip-pin'))).dy,
+      lessThan(tester.getTopLeft(find.text('What was it?')).dy),
+    );
     expect(
       find.byKey(const ValueKey('suggested-chip-commute')),
       findsOneWidget,
