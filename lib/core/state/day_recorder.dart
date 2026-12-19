@@ -839,14 +839,36 @@ class DayRecorder {
     return merged;
   }
 
-  /// Turns a Record into an Untracked Record in place, so its time stays in the
-  /// Day. Its Activity, comment and tags are cleared.
+  /// Untracks a Record. When it is the latest Record, directly before the open
+  /// Lap on the same local Day (see [foldsIntoLap]), it is removed (with a
+  /// Tombstone) and the open Lap starts again where it started, in one
+  /// transaction. Otherwise it becomes an Untracked Record in place, so its
+  /// time stays in the Day, with its Activity, comment and tags cleared.
   Future<Record> delete(String recordId) =>
       _synchronized(() => _deleteLocked(recordId));
+
+  /// Whether [record] is the latest Record: it ends where the open Lap starts
+  /// and both sit on one local Day, so [delete] folds it into the Lap instead
+  /// of leaving an Untracked Record. A Lap never crosses midnight.
+  bool foldsIntoLap(Record record) {
+    final lap = _lapNotifier.value;
+    if (lap == null || lap.startedAtEpochMs != record.endedAtEpochMs) {
+      return false;
+    }
+    return nextLocalMidnightUtcMs(
+          record.endTimezoneId,
+          record.startedAtEpochMs,
+        ) >
+        lap.startedAtEpochMs;
+  }
 
   Future<Record> _deleteLocked(String recordId) async {
     await _ensureInitializedLocked();
     final record = await _recordOrThrow(recordId);
+    if (foldsIntoLap(record)) {
+      await _undoRecordLocked(recordId);
+      return record;
+    }
     if (record.isUntracked) return record;
 
     final now = _nowUtcMs();

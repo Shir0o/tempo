@@ -181,6 +181,7 @@ class _ActivityPickerState extends State<_ActivityPicker> {
                     const SizedBox(height: 8),
                     _SuggestionRow(
                       suggestions: widget.suggestions,
+                      currentId: widget.currentId,
                       onPick: _pick,
                     ),
                     const SizedBox(height: 16),
@@ -188,15 +189,31 @@ class _ActivityPickerState extends State<_ActivityPicker> {
                   for (final (name, items) in groups) ...[
                     if (name != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-                        child: SheetOverline(name),
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                        child: Text.rich(
+                          TextSpan(
+                            text: name.toUpperCase(),
+                            children: [
+                              TextSpan(
+                                text: '  ${items.length}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: TempoColors.ink.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: TempoText.overline.copyWith(
+                            color: TempoColors.inkMuted,
+                          ),
+                        ),
                       ),
-                    for (final a in items)
-                      _ActivityRow(
-                        activity: a,
-                        current: a.id == widget.currentId,
-                        onTap: () => _pick(a),
-                      ),
+                    _ActivityGrid(
+                      items: items,
+                      currentId: widget.currentId,
+                      onPick: _pick,
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (groups.isEmpty)
@@ -223,9 +240,14 @@ class _ActivityPickerState extends State<_ActivityPicker> {
 /// The "Around" row: up to three tiles in equal thirds.
 class _SuggestionRow extends StatelessWidget {
   final List<Activity> suggestions;
+  final String? currentId;
   final ValueChanged<Activity> onPick;
 
-  const _SuggestionRow({required this.suggestions, required this.onPick});
+  const _SuggestionRow({
+    required this.suggestions,
+    required this.currentId,
+    required this.onPick,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +271,7 @@ class _SuggestionRow extends StatelessWidget {
                   child: _SuggestionTile(
                     a,
                     () => onPick(a),
+                    current: a.id == currentId,
                     fontSize: fontSize,
                   ),
                 ),
@@ -312,19 +335,29 @@ double _fitWordsFontSize(
 class _SuggestionTile extends StatelessWidget {
   final Activity activity;
   final VoidCallback onTap;
+  final bool current;
   final double fontSize;
 
-  const _SuggestionTile(this.activity, this.onTap, {required this.fontSize});
+  const _SuggestionTile(
+    this.activity,
+    this.onTap, {
+    required this.current,
+    required this.fontSize,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: activity.name,
+      selected: current,
+      label: current ? '${activity.name}, current' : activity.name,
       excludeSemantics: true,
       child: Material(
         color: UiHelpers.parseHexColor(activity.colorHex),
-        borderRadius: BorderRadius.circular(TempoRadii.block),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(TempoRadii.block),
+          side: _ring(current),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(TempoRadii.block),
           onTap: onTap,
@@ -355,12 +388,60 @@ class _SuggestionTile extends StatelessWidget {
   }
 }
 
-class _ActivityRow extends StatelessWidget {
+BorderSide _ring(bool current) =>
+    BorderSide(color: current ? TempoColors.ink : Colors.transparent, width: 3);
+
+/// Two-column grid of colour tiles; a lone tile in the last row stays half
+/// width.
+class _ActivityGrid extends StatelessWidget {
+  final List<Activity> items;
+  final String? currentId;
+  final ValueChanged<Activity> onPick;
+
+  const _ActivityGrid({
+    required this.items,
+    required this.currentId,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i += 2)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = i; j < i + 2; j++) ...[
+                    if (j > i) const SizedBox(width: 8),
+                    Expanded(
+                      child: j < items.length
+                          ? _ActivityTile(
+                              activity: items[j],
+                              current: items[j].id == currentId,
+                              onTap: () => onPick(items[j]),
+                            )
+                          : const SizedBox(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ActivityTile extends StatelessWidget {
   final Activity activity;
   final bool current;
   final VoidCallback onTap;
 
-  const _ActivityRow({
+  const _ActivityTile({
     required this.activity,
     required this.current,
     required this.onTap,
@@ -368,30 +449,42 @@ class _ActivityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bg = UiHelpers.parseHexColor(activity.colorHex);
+    final fg = TempoColors.onActivityColor(bg);
+    final radius = BorderRadius.circular(16);
     return Semantics(
       button: true,
       selected: current,
       label: current ? '${activity.name}, current' : activity.name,
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: SizedBox(
-          height: 48,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: _ring(current),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                ActivityIcon(activity, size: 28),
-                const SizedBox(width: 12),
+                if (ActivityIcon.has(activity)) ...[
+                  ActivityIcon.glyph(activity, size: 18),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text(
                     activity.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TempoText.body.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: TempoColors.ink,
+                    style: TextStyle(
+                      fontFamily: tempoFontFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
                     ),
                   ),
                 ),

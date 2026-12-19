@@ -154,7 +154,7 @@ void main() {
     final readout = find.byType(DurationReadout);
     expect(readout, findsOneWidget);
 
-    await tester.tap(find.text('−').first);
+    await tester.tap(find.bySemanticsLabel('Start 5 minutes earlier'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: readout, matching: find.text('5m')),
