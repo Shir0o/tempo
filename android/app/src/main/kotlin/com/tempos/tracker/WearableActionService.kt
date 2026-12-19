@@ -42,7 +42,7 @@ class WearableActionService : WearableListenerService() {
                 JSONObject(String(messageEvent.data, Charsets.UTF_8))
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse watch action message", e)
+            Log.e(TAG, "Failed to parse watch action message: ${e.javaClass.simpleName}")
             return
         }
         deliver(payload)

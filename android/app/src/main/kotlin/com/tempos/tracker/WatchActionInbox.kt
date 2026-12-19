@@ -120,7 +120,7 @@ object WatchActionInbox {
             val array = JSONArray(raw)
             (0 until array.length()).map { decode(array.getJSONObject(it)) }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to read pending watch actions", e)
+            Log.e(TAG, "Failed to read pending watch actions: ${e.javaClass.simpleName}")
             emptyList()
         }
     }

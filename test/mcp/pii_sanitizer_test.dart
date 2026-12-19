@@ -188,6 +188,21 @@ void main() {
       );
     });
 
+    test('masks multi-word names and stops before and or trailing prose', () {
+      expect(
+        sanitizer.sanitize('Lunch with Mary Jane Watson'),
+        equals('Lunch with [Contact-1]'),
+      );
+      expect(
+        sanitizer.sanitize('Call with Mary Jane Watson about tomorrow'),
+        equals('Call with [Contact-1] about tomorrow'),
+      );
+      expect(
+        sanitizer.sanitize('Coffee with Mary Jane Watson and Bob Lee at noon'),
+        equals('Coffee with [Contact-1] and [Contact-2] at noon'),
+      );
+    });
+
     test('masks names separated by ampersand or "and"', () {
       expect(
         sanitizer.sanitize('Coffee w/ Ana & Lee'),
