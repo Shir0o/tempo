@@ -28,38 +28,39 @@ class PIISanitizer {
     r'(?:(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b|(?:\+\d{10,14})\b)',
   );
 
-  /// A single name word: Unicode letters and combining marks, with internal
-  /// apostrophes (straight or curly) and hyphens.
-  static const String _nameWord = r"[\p{L}\p{M}][\p{L}\p{M}'’\-]*";
+  /// An uppercase initial such as `A.`.
+  static const String _initial = r"\p{Lu}\.";
 
-  /// An initial such as `A.`, which may sit before, between, or after words.
-  static const String _initial = r"\p{L}\.";
-
-  /// A capitalized name word for additional words past the third.
+  /// A capitalized name word (case-sensitive so lowercase prose is not
+  /// swallowed into a name).
   static const String _capitalizedNameWord = r"[\p{Lu}\p{Lt}][\p{L}\p{M}'’\-]*";
 
-  /// Up to three words, with further capitalized words, and any number of
-  /// initials around them. A trailing "and" is a list separator, never a
-  /// word of a name, and lowercase words after the third stop trailing prose.
+  /// Lowercase name particles such as `de la Cruz` or `van der Berg`.
+  static const String _nameParticle =
+      r"(?:de|del|della|la|le|van|von|der|den|da|di|du|bin|ibn|al|el|ter|ten)";
+
+  static const String _nameCore = "(?:$_initial|$_capitalizedNameWord)";
+
+  /// One or more capitalized words or initials, each optionally preceded by
+  /// lowercase particles. Lowercase prose words that are not particles stop
+  /// the match.
   static const String _namePattern =
-      "(?:$_initial\\s+)*$_nameWord(?:\\s+$_initial)*"
-      "(?:\\s+(?!and\\b)$_nameWord)?(?:\\s+(?!and\\b)$_nameWord)?"
-      "(?:\\s+(?!and\\b)$_capitalizedNameWord)*(?:\\s+$_initial)*";
+      "(?:$_nameParticle\\s+)*$_nameCore"
+      "(?:\\s+(?:$_nameParticle\\s+)*$_nameCore)*";
 
   /// Separators between names in a list: comma, ampersand, or "and".
-  static const String _separatorPattern = r"(?:\s*,\s*|\s*&\s*|\s+and\s+)";
+  static const String _separatorPattern =
+      r"(?:\s*,\s*|\s*&\s*|\s+[Aa][Nn][Dd]\s+)";
 
   static final RegExp _contactMarkerRegex = RegExp(
-    '(\\b(?:w\\/|with)\\s+)($_namePattern)'
+    '(\\b(?:[Ww]\\/|[Ww][Ii][Tt][Hh])\\s+)($_namePattern)'
     '((?:$_separatorPattern$_namePattern)*)',
-    caseSensitive: false,
     unicode: true,
   );
 
   /// One separator + name continuation inside a matched name list.
   static final RegExp _listNameRegex = RegExp(
     '($_separatorPattern)($_namePattern)',
-    caseSensitive: false,
     unicode: true,
   );
 
