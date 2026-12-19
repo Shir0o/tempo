@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/Shir0o/tempo/compare/v1.28.2...v1.29.0) (2026-12-19)
+
+
+### Features
+
+* **history:** align edit-sheet steppers, drop Merge next, fold Untrack into Lap, tile picker ([#216](https://github.com/Shir0o/tempo/issues/216)) ([413c6e6](https://github.com/Shir0o/tempo/commit/413c6e60a97d5101cd2c0b3d91fd4a4c12c6b341))
+
 ## [1.28.2](https://github.com/Shir0o/tempo/compare/v1.28.1...v1.28.2) (2026-12-19)
 
 
