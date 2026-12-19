@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.2](https://github.com/Shir0o/tempo/compare/v1.28.1...v1.28.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **privacy:** scrub Android logs, expand sanitizer, migrate prefs ([#214](https://github.com/Shir0o/tempo/issues/214)) ([df967b5](https://github.com/Shir0o/tempo/commit/df967b5ae79af385a0cb836e1f7e3523fa63a6e3))
+
 ## [1.28.1](https://github.com/Shir0o/tempo/compare/v1.28.0...v1.28.1) (2026-12-18)
 
 
