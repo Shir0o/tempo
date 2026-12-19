@@ -36,8 +36,7 @@ class PIISanitizer {
   static const String _initial = r"\p{L}\.";
 
   /// A capitalized name word for additional words past the third.
-  static const String _capitalizedNameWord =
-      r"[\p{Lu}\p{Lt}][\p{L}\p{M}'’\-]*";
+  static const String _capitalizedNameWord = r"[\p{Lu}\p{Lt}][\p{L}\p{M}'’\-]*";
 
   /// Up to three words, with further capitalized words, and any number of
   /// initials around them. A trailing "and" is a list separator, never a
