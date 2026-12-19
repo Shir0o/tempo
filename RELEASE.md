@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/Shir0o/tempo/compare/v1.29.0...v1.30.0) (2026-12-19)
+
+
+### Features
+
+* **history:** search records and jump to a date ([#219](https://github.com/Shir0o/tempo/issues/219)) ([f5f5cc5](https://github.com/Shir0o/tempo/commit/f5f5cc52a0183312adba18cb262dba0c00eecf2d))
+
 ## [1.29.0](https://github.com/Shir0o/tempo/compare/v1.28.2...v1.29.0) (2026-12-19)
 
 
