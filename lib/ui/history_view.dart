@@ -46,6 +46,11 @@ class HistoryView extends StatefulWidget {
 
 class _HistoryViewState extends State<HistoryView> {
   late final RecordCommands _commands = widget.commands ?? _phoneCommands();
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final Map<String, GlobalKey> _dayKeys = {};
+  List<String> _renderedDateKeys = [];
+  String _searchQuery = '';
 
   bool _isLoading = true;
   List<Record> _records = [];
@@ -78,6 +83,8 @@ class _HistoryViewState extends State<HistoryView> {
   void dispose() {
     widget.dayRecorder?.lapListenable.removeListener(_onLapChanged);
     widget.dayRecorder?.recordsRevision.removeListener(_onRecordsChanged);
+    _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -134,12 +141,28 @@ class _HistoryViewState extends State<HistoryView> {
       DateFormat('yyyy-MM-dd').format(wallClockAt(timezoneId, epochMs));
 
   /// Groups records by the local date in the zone each record started in.
-  Map<String, List<Record>> _groupRecordsByDate() {
+  Map<String, List<Record>> _groupRecordsByDate([List<Record>? source]) {
     final Map<String, List<Record>> grouped = {};
-    for (final r in _records) {
+    for (final r in source ?? _records) {
       (grouped[_dayKey(r.timezoneId, r.startedAtEpochMs)] ??= []).add(r);
     }
     return grouped;
+  }
+
+  bool _matchesSearch(Record record, String query) {
+    final activity = record.isUntracked
+        ? null
+        : _activitiesMap[record.activityId];
+    final tags = [for (final id in record.tagIds) ?_tagsMap[id]?.name];
+    final haystack = [
+      record.isUntracked ? 'untracked' : (activity?.name ?? ''),
+      record.comment,
+      ...tags,
+    ].join(' ').toLowerCase();
+    return query
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
+        .every(haystack.contains);
   }
 
   /// Activities offered for labeling: pinned first, then by name.
@@ -1262,19 +1285,210 @@ class _HistoryViewState extends State<HistoryView> {
   Widget _buildScreenTitle() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
-      child: Text(
-        'History',
-        style: TempoText.screenTitle.copyWith(color: Colors.white),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'History',
+              style: TempoText.screenTitle.copyWith(color: Colors.white),
+            ),
+          ),
+          TextButton.icon(
+            key: const ValueKey('history-jump-to-date'),
+            onPressed: _pickHistoryDate,
+            icon: const Icon(Icons.calendar_month_outlined, size: 18),
+            label: const Text('Jump to date'),
+            style: TextButton.styleFrom(
+              foregroundColor: TempoColors.accent,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              textStyle: TempoText.label.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+      child: TextField(
+        key: const ValueKey('history-search-field'),
+        controller: _searchController,
+        onChanged: (value) => setState(() => _searchQuery = value),
+        textInputAction: TextInputAction.search,
+        style: TempoText.body.copyWith(color: Colors.white),
+        cursorColor: TempoColors.accent,
+        decoration: InputDecoration(
+          hintText: 'Search activity, note, or tag',
+          hintStyle: TempoText.body.copyWith(color: TempoColors.textMuted),
+          prefixIcon: const Icon(Icons.search, color: TempoColors.textMuted),
+          suffixIcon: _searchQuery.isEmpty
+              ? null
+              : IconButton(
+                  key: const ValueKey('history-search-clear'),
+                  tooltip: 'Clear search',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                  icon: const Icon(
+                    Icons.close,
+                    color: TempoColors.textMuted,
+                    size: 20,
+                  ),
+                ),
+          filled: true,
+          fillColor: TempoColors.surface,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: TempoColors.line),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: TempoColors.line),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: TempoColors.accent, width: 1),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickHistoryDate() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'Jump to date',
+    );
+    if (!mounted || date == null) return;
+
+    if (_searchQuery.isNotEmpty) {
+      _searchController.clear();
+      setState(() => _searchQuery = '');
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
+    final key = DateFormat('yyyy-MM-dd').format(date);
+    final index = _renderedDateKeys.indexOf(key);
+    if (index < 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'No records on ${DateFormat('MMM d, yyyy').format(date)}',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    await _jumpToDateKey(key, index);
+  }
+
+  Future<void> _jumpToDateKey(String key, int targetIndex) async {
+    final targetContext = _dayKeys[key]?.currentContext;
+    if (targetContext != null) {
+      await Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+      return;
+    }
+    if (!_scrollController.hasClients || _renderedDateKeys.isEmpty) return;
+
+    final position = _scrollController.position;
+    final fraction = targetIndex / _renderedDateKeys.length;
+    final estimate = (position.maxScrollExtent * fraction).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    await _scrollController.animateTo(
+      estimate,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final targetCtx = _dayKeys[key]?.currentContext;
+      if (targetCtx != null && targetCtx.mounted) {
+        await Scrollable.ensureVisible(
+          targetCtx,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: 0.08,
+        );
+        return;
+      }
+
+      String? nearestKey;
+      int? nearestIndex;
+      double? nearestTop;
+      var totalHeight = 0.0;
+      var heightCount = 0;
+      for (final entry in _dayKeys.entries) {
+        final index = _renderedDateKeys.indexOf(entry.key);
+        final dayContext = entry.value.currentContext;
+        if (index < 0 || dayContext == null || !dayContext.mounted) continue;
+        final box = dayContext.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) continue;
+        totalHeight += box.size.height;
+        heightCount++;
+        final top = box.localToGlobal(Offset.zero).dy;
+        if (nearestIndex == null ||
+            (index - targetIndex).abs() < (nearestIndex - targetIndex).abs()) {
+          nearestKey = entry.key;
+          nearestIndex = index;
+          nearestTop = top;
+        }
+      }
+      if (nearestIndex == null ||
+          nearestTop == null ||
+          nearestKey == null ||
+          heightCount == 0) {
+        return;
+      }
+
+      final averageHeight = totalHeight / heightCount;
+      final targetTop =
+          nearestTop + (targetIndex - nearestIndex) * averageHeight;
+      final delta = targetTop - 96;
+      final next = (position.pixels + delta).clamp(
+        0.0,
+        position.maxScrollExtent,
+      );
+      if ((next - position.pixels).abs() < 1) return;
+      await _scrollController.animateTo(
+        next,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+      );
+      if (!mounted) return;
+    }
+  }
+
   Widget _buildGroupedRecordsList() {
-    var grouped = _groupRecordsByDate();
+    final query = _searchQuery.trim().toLowerCase();
+    final visibleRecords = query.isEmpty
+        ? _records
+        : _records.where((record) => _matchesSearch(record, query)).toList();
+    var grouped = _groupRecordsByDate(visibleRecords);
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     final todayKey = _dayKey(localTimezoneId(), nowMs);
 
-    final lap = _lap;
+    final lap = query.isEmpty ? _lap : null;
     String? lapKey;
     if (lap != null) {
       lapKey = _dayKey(
@@ -1286,20 +1500,42 @@ class _HistoryViewState extends State<HistoryView> {
       }
     }
     final dateKeys = grouped.keys.toList();
+    _renderedDateKeys = dateKeys;
+    _dayKeys.removeWhere((key, _) => !dateKeys.contains(key));
 
     return ListView.builder(
+      controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-      itemCount: dateKeys.length + 1,
+      itemCount: dateKeys.isEmpty ? 2 : dateKeys.length + 1,
       itemBuilder: (context, index) {
-        if (index == 0) return _buildScreenTitle();
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_buildScreenTitle(), _buildSearchBar()],
+          );
+        }
+        if (dateKeys.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 48),
+            child: Center(
+              child: Text(
+                'No records match “${_searchQuery.trim()}”.',
+                style: TempoText.body.copyWith(color: TempoColors.textMuted),
+              ),
+            ),
+          );
+        }
         final dateKey = dateKeys[index - 1];
-        return _buildDay(
-          // Day sections run newest first; inside a Day the rows run newest
-          // first too, with the open Lap above them.
-          grouped[dateKey]!.reversed.toList(),
-          isToday: dateKey == todayKey,
-          lap: dateKey == lapKey ? lap : null,
-          nowMs: nowMs,
+        return KeyedSubtree(
+          key: _dayKeys.putIfAbsent(dateKey, () => GlobalKey()),
+          child: _buildDay(
+            // Day sections run newest first; inside a Day the rows run newest
+            // first too, with the open Lap above them.
+            grouped[dateKey]!.reversed.toList(),
+            isToday: dateKey == todayKey,
+            lap: dateKey == lapKey ? lap : null,
+            nowMs: nowMs,
+          ),
         );
       },
     );
