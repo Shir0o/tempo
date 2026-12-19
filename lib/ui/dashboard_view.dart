@@ -1062,6 +1062,7 @@ class _DashboardViewState extends State<DashboardView>
               .format(wallClockAt(_lapStartZoneId, lap.startedAtEpochMs));
 
     final topInset = MediaQuery.of(context).padding.top;
+    final pinned = _pinnedActivities;
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
@@ -1129,6 +1130,10 @@ class _DashboardViewState extends State<DashboardView>
                 _buildDayStrip(),
                 const SizedBox(height: 18),
                 _buildPanelActions(),
+                if (pinned.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _buildPinnedRow(pinned),
+                ],
               ],
             ),
           ),
@@ -1555,23 +1560,23 @@ class _DashboardViewState extends State<DashboardView>
     if (mounted) _filterFocusNode.requestFocus();
   }
 
-  /// Pinned Activities that are still active, in their own row.
+  /// Pinned Activities that are still active, in their own row in the Lap
+  /// panel.
   List<Activity> get _pinnedActivities => [
     for (final activity in _activities)
       if (activity.isPinned && !activity.isArchived) activity,
   ];
 
-  /// Suggestions in up to three parts: Activity-with-note combos under WITH
-  /// NOTE, learned Activities under SUGGESTED, each with why it came up, and
-  /// the user's own pins under PINNED. A part with nothing to offer is hidden.
+  /// Suggestions in up to two parts: Activity-with-note combos under WITH
+  /// NOTE, and learned Activities under SUGGESTED, each with why it came up.
+  /// A part with nothing to offer is hidden. Pins sit in the Lap panel.
   Widget _buildSuggestedActivitiesRow() {
     final combos = [
       for (final combo in _combos)
         if (_activitiesById[combo.activityId] case final activity?)
           (activity, combo),
     ];
-    final pinned = _pinnedActivities;
-    if (combos.isEmpty && _suggestions.isEmpty && pinned.isEmpty) {
+    if (combos.isEmpty && _suggestions.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -1602,7 +1607,6 @@ class _DashboardViewState extends State<DashboardView>
           _buildSuggestionOverline('SUGGESTED'),
           _buildSuggestionGrid(),
         ],
-        if (pinned.isNotEmpty) _buildPinnedRow(pinned),
       ],
     );
   }
@@ -1636,39 +1640,39 @@ class _DashboardViewState extends State<DashboardView>
     );
   }
 
-  /// The user's pinned Activities, set apart from what the app learned.
+  /// The user's pinned Activities, set apart from what the app learned, under
+  /// the Lap panel's buttons so they are in view without scrolling.
   Widget _buildPinnedRow(List<Activity> pinned) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 0, 6),
-      child: Row(
-        children: [
-          const Text(
+    return Row(
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(color: _panel),
+          child: Text(
             'PINNED',
             style: TextStyle(
               fontFamily: _fontFamily,
-              color: TempoColors.textMuted,
+              color: TempoColors.inkMuted,
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.88,
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(right: 20),
-              child: Row(
-                children: [
-                  for (final (index, activity) in pinned.indexed) ...[
-                    if (index > 0) const SizedBox(width: 8),
-                    _buildPinnedChip(activity),
-                  ],
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (index, activity) in pinned.indexed) ...[
+                  if (index > 0) const SizedBox(width: 8),
+                  _buildPinnedChip(activity),
                 ],
-              ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1678,14 +1682,14 @@ class _DashboardViewState extends State<DashboardView>
       label: 'Pinned: ${activity.name}. Tap to label untracked time.',
       child: ExcludeSemantics(
         child: Material(
-          color: Colors.transparent,
-          shape: const StadiumBorder(side: BorderSide(color: TempoColors.line)),
+          color: TempoColors.paper,
+          shape: const StadiumBorder(side: BorderSide(color: _inkFaint)),
           child: InkWell(
             key: ValueKey('pinned-chip-${activity.id}'),
             customBorder: const StadiumBorder(),
             onTap: () => _labelManually(activity),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
@@ -1697,7 +1701,7 @@ class _DashboardViewState extends State<DashboardView>
                       activity.name,
                       style: const TextStyle(
                         fontFamily: _fontFamily,
-                        color: Colors.white,
+                        color: _ink,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         height: _chipLineHeight,
