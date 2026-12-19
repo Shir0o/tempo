@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/Shir0o/tempo/compare/v1.30.0...v1.31.0) (2026-12-19)
+
+
+### Features
+
+* **today:** move pinned Activities into the Lap panel ([#218](https://github.com/Shir0o/tempo/issues/218)) ([d11134c](https://github.com/Shir0o/tempo/commit/d11134c86fed15d72a45c1eabecda3d291644d72))
+
 ## [1.30.0](https://github.com/Shir0o/tempo/compare/v1.29.0...v1.30.0) (2026-12-19)
 
 
