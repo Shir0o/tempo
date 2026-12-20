@@ -266,12 +266,17 @@ class PeopleChips extends StatelessWidget {
   final ValueChanged<List<String>> onPeopleChanged;
   final String? Function(String? firstPerson)? suggestReading;
 
+  /// When set, the chips stop at this many rows: unnamed suggestions drop
+  /// from the end, while named People and "+ New name" always show.
+  final int? maxRows;
+
   const PeopleChips({
     super.key,
     required this.comment,
     required this.suggestions,
     required this.onPeopleChanged,
     this.suggestReading,
+    this.maxRows,
   });
 
   void _write(List<String> names) {
@@ -313,31 +318,37 @@ class PeopleChips extends StatelessWidget {
           for (final s in selected)
             if (!suggestionKeys.contains(s.toLowerCase())) s,
         ];
-        return Wrap(
-          spacing: 6,
-          children: [
-            for (final name in chips)
-              SheetChip(
-                label: name,
-                height: 32,
-                selected: selectedKeys.contains(name.toLowerCase()),
-                onTap: () => _write(
-                  selectedKeys.contains(name.toLowerCase())
-                      ? [
-                          for (final s in selected)
-                            if (s.toLowerCase() != name.toLowerCase()) s,
-                        ]
-                      : [...selected, name],
-                ),
-              ),
+        final nameChips = [
+          for (final name in chips)
             SheetChip(
-              label: '+ New name',
+              label: name,
               height: 32,
-              selected: false,
-              onTap: () => _addNew(context, selected),
+              selected: selectedKeys.contains(name.toLowerCase()),
+              onTap: () => _write(
+                selectedKeys.contains(name.toLowerCase())
+                    ? [
+                        for (final s in selected)
+                          if (s.toLowerCase() != name.toLowerCase()) s,
+                      ]
+                    : [...selected, name],
+              ),
             ),
-          ],
+        ];
+        final newName = SheetChip(
+          label: '+ New name',
+          height: 32,
+          selected: false,
+          onTap: () => _addNew(context, selected),
         );
+        final rows = maxRows;
+        if (rows != null) {
+          return CappedChipWrap(
+            chips: nameChips,
+            trailing: newName,
+            maxRows: rows,
+          );
+        }
+        return Wrap(spacing: 6, children: [...nameChips, newName]);
       },
     );
   }

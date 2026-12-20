@@ -606,32 +606,58 @@ class SheetOverline extends StatelessWidget {
 /// Insert Paper holding the edge rows stacked full width, with a hairline
 /// between each. Every [EdgeStepper] row has the same fixed-width stepper
 /// group, so the − buttons and the + buttons line up in columns.
+///
+/// With [sideBySide], the children sit next to each other as equal columns
+/// (Start beside End) with a hairline between them; give each stepper
+/// `half: true`.
 class EdgeTimesCard extends StatelessWidget {
   final List<Widget> children;
+  final bool sideBySide;
 
-  const EdgeTimesCard({super.key, required this.children});
+  const EdgeTimesCard({
+    super.key,
+    required this.children,
+    this.sideBySide = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final hairline = Container(
-      height: 1,
-      color: TempoColors.ink.withValues(alpha: 0.18),
-    );
+    final lineColor = TempoColors.ink.withValues(alpha: 0.18);
+    final hairline = Container(height: 1, color: lineColor);
+    final divider = BorderSide(color: lineColor);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: sideBySide
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: TempoColors.paper,
         borderRadius: BorderRadius.circular(TempoRadii.block),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, child) in children.indexed) ...[
-            if (i > 0) hairline,
-            child,
-          ],
-        ],
-      ),
+      child: sideBySide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, child) in children.indexed)
+                  Expanded(
+                    child: Container(
+                      padding: EdgeInsets.only(left: i > 0 ? 6 : 0),
+                      decoration: i > 0
+                          ? BoxDecoration(border: Border(left: divider))
+                          : null,
+                      child: child,
+                    ),
+                  ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, child) in children.indexed) ...[
+                  if (i > 0) hairline,
+                  child,
+                ],
+              ],
+            ),
     );
   }
 }
@@ -654,8 +680,14 @@ class EdgeStepper extends StatelessWidget {
   /// the button.
   final VoidCallback? onPickZone;
 
+  /// Lays the edge out as one column of a side-by-side [EdgeTimesCard]:
+  /// the name and zone on one line, then − time +. Where the column is too
+  /// narrow for all three, − and + move under the time.
+  final bool half;
+
   const EdgeStepper({
     super.key,
+    this.half = false,
     required this.edgeName,
     required this.zone,
     this.day,
@@ -679,6 +711,120 @@ class EdgeStepper extends StatelessWidget {
         color: TempoColors.inkMuted,
       ),
     );
+    final overlineText = Text(
+      overline.toUpperCase(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TempoText.overline.copyWith(color: TempoColors.inkMuted),
+    );
+    final Widget zoneWidget = onPickZone == null
+        ? zoneText
+        : Semantics(
+            button: true,
+            label:
+                '$edgeName · $zone'
+                '${day == null ? '' : ' · $day'}'
+                ', change $edgeName time zone',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: onPickZone,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: zoneText),
+                    const Icon(
+                      Icons.arrow_drop_down_rounded,
+                      size: 18,
+                      color: TempoColors.inkMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+    final earlier = _CircleStep(
+      icon: Icons.remove_rounded,
+      semanticsLabel: '$edgeName 5 minutes earlier',
+      onTap: onEarlier,
+    );
+    final later = _CircleStep(
+      icon: Icons.add_rounded,
+      semanticsLabel: '$edgeName 5 minutes later',
+      onTap: onLater,
+    );
+    Widget timeButton({double? width}) => Semantics(
+      button: enabled,
+      label: '$edgeName $time, choose a time',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onPickTime,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: width,
+          height: 48,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                time,
+                style: TempoText.numeral.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                  color: enabled ? TempoColors.ink : TempoColors.inkFaint,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (half) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Row(
+              children: [
+                Flexible(child: overlineText),
+                const SizedBox(width: 6),
+                Flexible(child: zoneWidget),
+              ],
+            ),
+          ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // − time + on one line needs room for a readable time.
+              if (constraints.maxWidth >= 48 * 2 + 72) {
+                return Row(
+                  children: [
+                    earlier,
+                    Expanded(child: timeButton()),
+                    later,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  timeButton(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [earlier, later],
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      );
+    }
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
       child: Row(
@@ -687,87 +833,15 @@ class EdgeStepper extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  overline.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TempoText.overline.copyWith(
-                    color: TempoColors.inkMuted,
-                  ),
-                ),
-                if (onPickZone == null)
-                  zoneText
-                else
-                  Semantics(
-                    button: true,
-                    label:
-                        '$edgeName · $zone'
-                        '${day == null ? '' : ' · $day'}'
-                        ', change $edgeName time zone',
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: onPickZone,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(child: zoneText),
-                            const Icon(
-                              Icons.arrow_drop_down_rounded,
-                              size: 18,
-                              color: TempoColors.inkMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+              children: [overlineText, zoneWidget],
             ),
           ),
           const SizedBox(width: 8),
-          _CircleStep(
-            icon: Icons.remove_rounded,
-            semanticsLabel: '$edgeName 5 minutes earlier',
-            onTap: onEarlier,
-          ),
+          earlier,
           const SizedBox(width: 6),
-          Semantics(
-            button: enabled,
-            label: '$edgeName $time, choose a time',
-            excludeSemantics: true,
-            child: InkWell(
-              onTap: onPickTime,
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 96,
-                height: 48,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      time,
-                      style: TempoText.numeral.copyWith(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.8,
-                        color: enabled ? TempoColors.ink : TempoColors.inkFaint,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          timeButton(width: 96),
           const SizedBox(width: 6),
-          _CircleStep(
-            icon: Icons.add_rounded,
-            semanticsLabel: '$edgeName 5 minutes later',
-            onTap: onLater,
-          ),
+          later,
         ],
       ),
     );
@@ -818,19 +892,18 @@ class _CircleStep extends StatelessWidget {
   }
 }
 
-/// The live length row between Start and End in [EdgeTimesCard]: what an
-/// edge move touches on the left, then how far the length moved from the
-/// saved Record ("+15m") and the length itself in tabular figures.
+/// The live length of the Record being edited, shown beside its Day in the
+/// edit sheet's header: how far it moved from the saved Record ("+15m"),
+/// then the length itself in tabular figures. It takes only the width it
+/// needs.
 class DurationReadout extends StatelessWidget {
   final String duration;
   final int deltaMs;
-  final String? caption;
 
   const DurationReadout({
     super.key,
     required this.duration,
     required this.deltaMs,
-    this.caption,
   });
 
   @override
@@ -846,56 +919,39 @@ class DurationReadout extends StatelessWidget {
           ? 'Duration $duration'
           : 'Duration $duration, $delta from saved',
       excludeSemantics: true,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
-        child: Row(
-          children: [
-            Expanded(
-              child: caption == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      caption!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TempoText.label.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: TempoColors.inkMuted,
-                      ),
-                    ),
-            ),
-            if (delta != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: TempoColors.ink.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(TempoRadii.pill),
-                ),
-                child: Text(
-                  delta,
-                  style: TempoText.label.copyWith(
-                    fontSize: 12,
-                    color: TempoColors.inkMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (delta != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: TempoColors.ink.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(TempoRadii.pill),
+              ),
+              child: Text(
+                delta,
+                style: TempoText.label.copyWith(
+                  fontSize: 12,
+                  color: TempoColors.inkMuted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            ],
+            ),
             const SizedBox(width: 8),
-            Text(
-              duration,
-              style: TempoText.numeral.copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.6,
-                color: TempoColors.ink,
-              ),
-            ),
           ],
-        ),
+          Text(
+            duration,
+            style: TempoText.numeral.copyWith(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              color: TempoColors.ink,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -921,6 +977,32 @@ class SheetChip extends StatelessWidget {
     this.leading,
     this.height = 36,
   });
+
+  /// The chip's drawn width at [textScaler], measured as if selected (the
+  /// bolder of its two weights) so a later tap never makes it wider.
+  double estimateWidth(TextScaler textScaler) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TempoText.label.copyWith(
+          fontSize: height >= 36 ? 14 : 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    var left = 12.0;
+    if (leading != null) {
+      left = 8.0 + 20 + 8;
+    } else if (swatch != null) {
+      left = 10.0 + 12 + 8;
+    }
+    final width = left + painter.width + 14;
+    painter.dispose();
+    return width.ceilToDouble() + 1;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -987,6 +1069,85 @@ class SheetChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [SheetChip]s in a [Wrap] that stops at [maxRows] rows. When they don't
+/// all fit, unselected chips go from the end first, so a selected chip always
+/// shows. Then [more], told how many went, takes the last place; without
+/// [more], [trailing] stays last.
+class CappedChipWrap extends StatelessWidget {
+  final List<SheetChip> chips;
+  final SheetChip? trailing;
+  final SheetChip Function(int hidden)? more;
+  final int maxRows;
+
+  static const double _spacing = 6;
+
+  const CappedChipWrap({
+    super.key,
+    required this.chips,
+    this.trailing,
+    this.more,
+    this.maxRows = 2,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        double widthOf(SheetChip chip) {
+          return math.min(chip.estimateWidth(textScaler), maxWidth);
+        }
+
+        bool fits(Iterable<double> widths) {
+          var rows = 1;
+          double? x;
+          for (final width in widths) {
+            if (x == null) {
+              x = width;
+            } else if (x + _spacing + width <= maxWidth) {
+              x += _spacing + width;
+            } else {
+              rows++;
+              x = width;
+            }
+          }
+          return rows <= maxRows;
+        }
+
+        final widths = [for (final chip in chips) widthOf(chip)];
+        final shown = [for (var i = 0; i < chips.length; i++) i];
+        SheetChip? last = trailing;
+        bool fitsWith(SheetChip? end) {
+          final shownWidths = [for (final i in shown) widths[i]];
+          return fits([...shownWidths, if (end != null) widthOf(end)]);
+        }
+
+        if (!fitsWith(trailing)) {
+          while (true) {
+            if (more != null) last = more!(chips.length - shown.length);
+            if (shown.length < chips.length && fitsWith(last)) break;
+            final drop = shown.lastIndexWhere((i) => !chips[i].selected);
+            if (drop < 0) {
+              // Every chip left is selected: show them all, over the cap.
+              if (shown.length == chips.length) last = trailing;
+              break;
+            }
+            shown.removeAt(drop);
+          }
+          if (more != null && shown.length < chips.length) {
+            last = more!(chips.length - shown.length);
+          }
+        }
+        return Wrap(
+          spacing: _spacing,
+          children: [for (final i in shown) chips[i], ?last],
+        );
+      },
     );
   }
 }
