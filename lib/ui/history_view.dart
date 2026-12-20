@@ -456,8 +456,10 @@ class _HistoryViewState extends State<HistoryView> {
                     ),
                     const SizedBox(height: 12),
                     EdgeTimesCard(
+                      sideBySide: true,
                       children: [
                         EdgeStepper(
+                          half: true,
                           edgeName: 'From',
                           zone: zoneFrom,
                           time: clock(fromMs),
@@ -470,6 +472,7 @@ class _HistoryViewState extends State<HistoryView> {
                           onPickTime: () => pickTime(true),
                         ),
                         EdgeStepper(
+                          half: true,
                           edgeName: 'To',
                           zone: zoneTo,
                           time: clock(toMs),
@@ -895,7 +898,98 @@ class _HistoryViewState extends State<HistoryView> {
               setModalState(() => pendingActivityId = picked.id);
             }
 
+            SheetChip tagChip(Tag tag, StateSetter refresh) => SheetChip(
+              label: tag.name,
+              height: 32,
+              selected: selectedTagIds.contains(tag.id),
+              onTap: () => refresh(() {
+                if (selectedTagIds.contains(tag.id)) {
+                  selectedTagIds.remove(tag.id);
+                } else {
+                  selectedTagIds.add(tag.id);
+                }
+              }),
+            );
+
+            // Tags live in the same store as the Records, so the picker uses
+            // the existing set.
+            SheetChip newTagChip(BuildContext context, StateSetter refresh) =>
+                SheetChip(
+                  label: '+ New tag',
+                  height: 32,
+                  selected: false,
+                  onTap: () async {
+                    final tag = await _createTag(context, allTags);
+                    if (tag == null) return;
+                    refresh(() {
+                      if (!allTags.any((t) => t.id == tag.id)) {
+                        allTags.add(tag);
+                      }
+                      if (!selectedTagIds.contains(tag.id)) {
+                        selectedTagIds.add(tag.id);
+                      }
+                    });
+                  },
+                );
+
+            // Every Tag, for the ones past the sheet's two rows. Choices are
+            // staged with the rest and applied on Save.
+            Future<void> pickTags() async {
+              await showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (pickerContext) => StatefulBuilder(
+                  builder: (pickerContext, setPickerState) => SafeArea(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Tags',
+                            style: TempoText.title.copyWith(
+                              color: TempoColors.ink,
+                              fontSize: 22,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final tag in allTags)
+                                tagChip(tag, setPickerState),
+                              if (widget.dayRecorder != null)
+                                newTagChip(pickerContext, setPickerState),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () => Navigator.of(pickerContext).pop(),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(56),
+                              backgroundColor: TempoColors.ink,
+                              foregroundColor: Colors.white,
+                              shape: const StadiumBorder(),
+                              textStyle: const TextStyle(
+                                fontFamily: tempoFontFamily,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            child: const Text('Done'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              setModalState(() {});
+            }
+
             final startStepper = EdgeStepper(
+              half: true,
               edgeName: 'Start',
               zone: startZoneLabel,
               day: startDayLabel,
@@ -925,6 +1019,7 @@ class _HistoryViewState extends State<HistoryView> {
               },
             );
             final endStepper = EdgeStepper(
+              half: true,
               edgeName: 'End',
               zone: endZoneLabel,
               day: endDayLabel,
@@ -956,6 +1051,26 @@ class _HistoryViewState extends State<HistoryView> {
               },
             );
 
+            // The Day, then the live length, so moving an edge needs no
+            // arithmetic.
+            final dateLine = Wrap(
+              spacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  dateLabel,
+                  style: TempoText.label.copyWith(
+                    color: TempoColors.inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                DurationReadout(
+                  duration: durationStr,
+                  deltaMs: durationDeltaMs,
+                ),
+              ],
+            );
+
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -974,18 +1089,19 @@ class _HistoryViewState extends State<HistoryView> {
                           Expanded(
                             child: Semantics(
                               container: true,
+                              liveRegion: true,
                               label: '$name, $dateLabel, $durationStr',
                               excludeSemantics: true,
                               child: Row(
                                 children: [
                                   if (isUntracked)
                                     Container(
-                                      width: 44,
-                                      height: 44,
+                                      width: 40,
+                                      height: 40,
                                       clipBehavior: Clip.antiAlias,
                                       decoration: BoxDecoration(
                                         color: TempoColors.track,
-                                        borderRadius: BorderRadius.circular(14),
+                                        borderRadius: BorderRadius.circular(13),
                                         border: Border.all(
                                           color: TempoColors.ink,
                                           width: 2,
@@ -1001,7 +1117,7 @@ class _HistoryViewState extends State<HistoryView> {
                                   else
                                     ActivityIcon(
                                       pendingActivity!,
-                                      size: 44,
+                                      size: 40,
                                       bordered: true,
                                     ),
                                   const SizedBox(width: 12),
@@ -1016,24 +1132,15 @@ class _HistoryViewState extends State<HistoryView> {
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             fontFamily: tempoFontFamily,
-                                            fontSize: 30,
+                                            fontSize: 24,
                                             fontWeight: FontWeight.w700,
-                                            letterSpacing: -1.2,
+                                            letterSpacing: -0.9,
                                             height: 1.05,
                                             color: TempoColors.ink,
                                           ),
                                         ),
                                         const SizedBox(height: 2),
-                                        // The length sits under the steppers.
-                                        Text(
-                                          dateLabel,
-                                          style: TempoText.label.copyWith(
-                                            color: TempoColors.inkMuted,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
+                                        dateLine,
                                       ],
                                     ),
                                   ),
@@ -1048,25 +1155,16 @@ class _HistoryViewState extends State<HistoryView> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
 
-                      // Edge steppers: each moves one edge of this Record.
-                      // Time it gives up becomes Untracked; it only grows into
-                      // time that is already Untracked.
-                      // Live length between them, so moving an edge needs
-                      // no arithmetic.
+                      // Edge steppers, Start beside End: each moves one edge
+                      // of this Record. Time it gives up becomes Untracked;
+                      // it only grows into time that is already Untracked.
                       EdgeTimesCard(
-                        children: [
-                          startStepper,
-                          DurationReadout(
-                            duration: durationStr,
-                            deltaMs: durationDeltaMs,
-                            caption: 'Only this Record changes',
-                          ),
-                          endStepper,
-                        ],
+                        sideBySide: true,
+                        children: [startStepper, endStepper],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
                       // Note and tags
                       const SheetOverline('Note'),
@@ -1074,6 +1172,7 @@ class _HistoryViewState extends State<HistoryView> {
                       PeopleChips(
                         comment: commentController,
                         suggestions: people,
+                        maxRows: 2,
                         // AutoAdvance from the Records before this one,
                         // unless the Record already has a reading.
                         suggestReading: savedReading.isNotEmpty
@@ -1114,52 +1213,27 @@ class _HistoryViewState extends State<HistoryView> {
                         ),
                       ),
                       if (allTags.isNotEmpty || widget.dayRecorder != null) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         const SheetOverline('Tags'),
                         const SizedBox(height: 2),
-                        Wrap(
-                          spacing: 6,
-                          children: [
+                        // Two rows at most; the rest wait behind "+N more".
+                        CappedChipWrap(
+                          chips: [
                             for (final tag in allTags)
-                              SheetChip(
-                                label: tag.name,
-                                height: 32,
-                                selected: selectedTagIds.contains(tag.id),
-                                onTap: () => setModalState(() {
-                                  if (selectedTagIds.contains(tag.id)) {
-                                    selectedTagIds.remove(tag.id);
-                                  } else {
-                                    selectedTagIds.add(tag.id);
-                                  }
-                                }),
-                              ),
-                            // Tags live in the same store as the Records, so
-                            // the picker uses the existing set.
-                            if (widget.dayRecorder != null)
-                              SheetChip(
-                                label: '+ New tag',
-                                height: 32,
-                                selected: false,
-                                onTap: () async {
-                                  final tag = await _createTag(
-                                    context,
-                                    allTags,
-                                  );
-                                  if (tag == null) return;
-                                  setModalState(() {
-                                    if (!allTags.any((t) => t.id == tag.id)) {
-                                      allTags.add(tag);
-                                    }
-                                    if (!selectedTagIds.contains(tag.id)) {
-                                      selectedTagIds.add(tag.id);
-                                    }
-                                  });
-                                },
-                              ),
+                              tagChip(tag, setModalState),
                           ],
+                          trailing: widget.dayRecorder != null
+                              ? newTagChip(context, setModalState)
+                              : null,
+                          more: (hidden) => SheetChip(
+                            label: '+$hidden more',
+                            height: 32,
+                            selected: false,
+                            onTap: pickTags,
+                          ),
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       // Activity: the current one, a few usually started
                       // around this time, and the full picker behind "All".
                       const SheetOverline('Activity'),
@@ -1185,7 +1259,7 @@ class _HistoryViewState extends State<HistoryView> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
 
                       // Split, add inside and untrack apply at once.
                       Row(
@@ -1217,7 +1291,7 @@ class _HistoryViewState extends State<HistoryView> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
 
                       FilledButton(
                         onPressed: save,

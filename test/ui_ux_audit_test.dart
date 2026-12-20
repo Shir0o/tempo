@@ -202,9 +202,9 @@ void main() {
           tester,
           variant,
           'history_record_sheet',
-          expectVisible: find.text('Only this Record changes'),
+          expectVisible: find.text('Split…'),
         );
-        await _closeTopRoute(tester, find.text('Only this Record changes'));
+        await _closeTopRoute(tester, find.text('Split…'));
 
         // ------------------------------------------------------------ Totals
         await _tap(tester, _navDestination('Totals'));

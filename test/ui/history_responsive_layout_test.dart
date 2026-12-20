@@ -134,7 +134,7 @@ void main() {
     await db.close();
   });
 
-  Future<void> expectAlignedEdgeSteppers(
+  Future<void> expectSideBySideEdgeSteppers(
     WidgetTester tester, {
     required Size size,
     required double textScale,
@@ -196,15 +196,20 @@ void main() {
     expect(find.byType(EdgeStepper), findsNWidgets(2));
     expect(find.text('Merge next'), findsNothing);
 
-    double centerX(String label) =>
-        tester.getCenter(find.bySemanticsLabel(label)).dx;
+    // Start and End sit side by side on one line, End on the right.
+    Offset center(String label) =>
+        tester.getCenter(find.bySemanticsLabel(label));
     expect(
-      centerX('End 5 minutes earlier'),
-      closeTo(centerX('Start 5 minutes earlier'), 0.5),
+      center('End 5 minutes earlier').dy,
+      closeTo(center('Start 5 minutes earlier').dy, 0.5),
     );
     expect(
-      centerX('End 5 minutes later'),
-      closeTo(centerX('Start 5 minutes later'), 0.5),
+      center('End 5 minutes later').dy,
+      closeTo(center('Start 5 minutes later').dy, 0.5),
+    );
+    expect(
+      center('End 5 minutes earlier').dx,
+      greaterThan(center('Start 5 minutes later').dx),
     );
     expect(
       find.byWidgetPredicate(
@@ -223,26 +228,25 @@ void main() {
     await db.close();
   }
 
-  testWidgets('Record edit sheet lines up Start and End − and + on a phone', (
+  testWidgets('Record edit sheet puts Start beside End on a phone', (
     tester,
   ) async {
-    await expectAlignedEdgeSteppers(
+    await expectSideBySideEdgeSteppers(
       tester,
       size: const Size(412, 915),
       textScale: 1.0,
     );
   });
 
-  testWidgets(
-    'Record edit sheet lines up Start and End − and + at 320 @ 1.3x',
-    (tester) async {
-      await expectAlignedEdgeSteppers(
-        tester,
-        size: const Size(320, 568),
-        textScale: 1.3,
-      );
-    },
-  );
+  testWidgets('Record edit sheet puts Start beside End at 320 @ 1.3x', (
+    tester,
+  ) async {
+    await expectSideBySideEdgeSteppers(
+      tester,
+      size: const Size(320, 568),
+      textScale: 1.3,
+    );
+  });
 
   testWidgets('Untrack on the latest Record says it joins the open Lap', (
     tester,
