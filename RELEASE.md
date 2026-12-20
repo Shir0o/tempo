@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/Shir0o/tempo/compare/v1.31.0...v1.32.0) (2026-12-20)
+
+
+### Features
+
+* **history:** fit the edit sheet on one phone screen ([#222](https://github.com/Shir0o/tempo/issues/222)) ([4a7641a](https://github.com/Shir0o/tempo/commit/4a7641a75e90182bc064fbd78df1b16f61cb42a5))
+
 ## [1.31.0](https://github.com/Shir0o/tempo/compare/v1.30.0...v1.31.0) (2026-12-19)
 
 
