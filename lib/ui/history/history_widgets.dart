@@ -1115,10 +1115,10 @@ class CappedChipWrap extends StatelessWidget {
         final widths = [for (final chip in chips) widthOf(chip)];
         final shown = [for (var i = 0; i < chips.length; i++) i];
         SheetChip? last = trailing;
-        bool fitsWith(SheetChip? end) => fits([
-          for (final i in shown) widths[i],
-          if (end != null) widthOf(end),
-        ]);
+        bool fitsWith(SheetChip? end) {
+          final shownWidths = [for (final i in shown) widths[i]];
+          return fits([...shownWidths, if (end != null) widthOf(end)]);
+        }
 
         if (!fitsWith(trailing)) {
           while (true) {
