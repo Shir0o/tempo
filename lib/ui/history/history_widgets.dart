@@ -802,7 +802,11 @@ class EdgeStepper extends StatelessWidget {
               // − time + on one line needs room for a readable time.
               if (constraints.maxWidth >= 48 * 2 + 72) {
                 return Row(
-                  children: [earlier, Expanded(child: timeButton()), later],
+                  children: [
+                    earlier,
+                    Expanded(child: timeButton()),
+                    later,
+                  ],
                 );
               }
               return Column(
@@ -1098,6 +1102,7 @@ class CappedChipWrap extends StatelessWidget {
         double widthOf(SheetChip chip) {
           return math.min(chip.estimateWidth(textScaler), maxWidth);
         }
+
         bool fits(Iterable<double> widths) {
           var rows = 1;
           double? x;
