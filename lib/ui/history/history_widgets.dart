@@ -989,11 +989,12 @@ class SheetChip extends StatelessWidget {
       textScaler: textScaler,
       maxLines: 1,
     )..layout();
-    final left = swatch == null && leading == null
-        ? 12.0
-        : leading == null
-        ? 10.0 + 12 + 8
-        : 8.0 + 20 + 8;
+    var left = 12.0;
+    if (leading != null) {
+      left = 8.0 + 20 + 8;
+    } else if (swatch != null) {
+      left = 10.0 + 12 + 8;
+    }
     final width = left + painter.width + 14;
     painter.dispose();
     return width.ceilToDouble() + 1;
@@ -1094,8 +1095,9 @@ class CappedChipWrap extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
-        double widthOf(SheetChip chip) =>
-            math.min(chip.estimateWidth(textScaler), maxWidth);
+        double widthOf(SheetChip chip) {
+          return math.min(chip.estimateWidth(textScaler), maxWidth);
+        }
         bool fits(Iterable<double> widths) {
           var rows = 1;
           double? x;
