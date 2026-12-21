@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.1](https://github.com/Shir0o/tempo/compare/v1.32.0...v1.32.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ui:** stack totals trailing label on narrow scaled rows ([#224](https://github.com/Shir0o/tempo/issues/224)) ([eb22d6f](https://github.com/Shir0o/tempo/commit/eb22d6f8f2821843862aff98d66634cdb1e69375))
+
 ## [1.32.0](https://github.com/Shir0o/tempo/compare/v1.31.0...v1.32.0) (2026-12-20)
 
 
