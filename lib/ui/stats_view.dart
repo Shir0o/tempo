@@ -510,103 +510,126 @@ class _StatsViewState extends State<StatsView> {
                 ? null
                 : const BoxDecoration(color: TempoColors.surface),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                if (hatched)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ColoredBox(color: color),
-                          const CustomPaint(
-                            painter: HatchPainter(
-                              color: Color(0x1F000000),
-                              spacing: 8,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  ActivityIcon.parts(
-                    iconName: iconName,
-                    color: color,
-                    size: 40,
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TempoText.body.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            UiHelpers.formatDurationHuman(durationMs),
-                            style: TempoText.numeral.copyWith(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact =
+                    constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(185);
+                final trailingStyle = TempoText.overline.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0,
+                  color: TempoColors.textMuted,
+                );
+                return Row(
+                  children: [
+                    if (hatched)
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(12),
                         child: SizedBox(
-                          height: 6,
+                          width: 40,
+                          height: 40,
                           child: Stack(
+                            fit: StackFit.expand,
                             children: [
-                              const Positioned.fill(
-                                child: ColoredBox(color: Color(0xFF2A2A27)),
-                              ),
-                              FractionallySizedBox(
-                                widthFactor: fraction.clamp(0.0, 1.0),
-                                heightFactor: 1,
-                                alignment: Alignment.centerLeft,
-                                child: ColoredBox(
-                                  color: hatched ? _untrackedPaper : color,
+                              ColoredBox(color: color),
+                              const CustomPaint(
+                                painter: HatchPainter(
+                                  color: Color(0x1F000000),
+                                  spacing: 8,
                                 ),
                               ),
                             ],
                           ),
                         ),
+                      )
+                    else
+                      ActivityIcon.parts(
+                        iconName: iconName,
+                        color: color,
+                        size: 40,
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TempoText.body.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                UiHelpers.formatDurationHuman(durationMs),
+                                style: TempoText.numeral.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: SizedBox(
+                              height: 6,
+                              child: Stack(
+                                children: [
+                                  const Positioned.fill(
+                                    child: ColoredBox(color: Color(0xFF2A2A27)),
+                                  ),
+                                  FractionallySizedBox(
+                                    widthFactor: fraction.clamp(0.0, 1.0),
+                                    heightFactor: 1,
+                                    alignment: Alignment.centerLeft,
+                                    child: ColoredBox(
+                                      color: hatched ? _untrackedPaper : color,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (compact) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                trailing.replaceAll('\n', ' '),
+                                softWrap: false,
+                                textAlign: TextAlign.right,
+                                style: trailingStyle,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        child: Text(
+                          trailing,
+                          softWrap: false,
+                          textAlign: TextAlign.right,
+                          style: trailingStyle,
+                        ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    trailing,
-                    textAlign: TextAlign.right,
-                    style: TempoText.overline.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0,
-                      color: TempoColors.textMuted,
-                    ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ],

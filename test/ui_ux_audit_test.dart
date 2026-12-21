@@ -214,6 +214,11 @@ void main() {
           'totals',
           expectVisible: _statsText('Totals'),
         );
+        expect(
+          tester.getSize(find.text('1 record').first).height,
+          lessThan(35),
+        );
+        expect(_statsText('Routine'), findsOneWidget);
         await _tap(tester, find.text('Week'));
         await _auditState(
           tester,
