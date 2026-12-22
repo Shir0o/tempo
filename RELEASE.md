@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.2](https://github.com/Shir0o/tempo/compare/v1.32.1...v1.32.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **privacy:** guard backup paths, SAF cloud detection, PII mask ([#226](https://github.com/Shir0o/tempo/issues/226)) ([b014ecd](https://github.com/Shir0o/tempo/commit/b014ecdff0132ea71f3c7536102577b22ae5d511))
+
 ## [1.32.1](https://github.com/Shir0o/tempo/compare/v1.32.0...v1.32.1) (2026-12-21)
 
 
