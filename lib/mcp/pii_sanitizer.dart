@@ -48,9 +48,10 @@ class PIISanitizer {
       "(?:$_nameParticle\\s+)*$_nameCore"
       "(?:\\s+(?:$_nameParticle\\s+)*$_nameCore)*";
 
-  /// Separators between names in a list: comma, ampersand, or "and".
+  /// Separators between names in a list: comma, ampersand, or "and" (including
+  /// an optional Oxford comma before "and").
   static const String _separatorPattern =
-      r"(?:\s*,\s*|\s*&\s*|\s+[Aa][Nn][Dd]\s+)";
+      r"(?:\s*,\s*|\s*&\s*|\s*,?\s+[Aa][Nn][Dd]\s+)";
 
   static final RegExp _contactMarkerRegex = RegExp(
     '(\\b(?:[Ww]\\/|[Ww][Ii][Tt][Hh])\\s+)($_namePattern)'

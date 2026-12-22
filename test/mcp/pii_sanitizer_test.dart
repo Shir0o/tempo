@@ -214,6 +214,17 @@ void main() {
       );
     });
 
+    test('masks names in an Oxford-comma list', () {
+      expect(
+        sanitizer.sanitize('Coffee with Alice, Bob, and Carol'),
+        equals('Coffee with [Contact-1], [Contact-2], and [Contact-3]'),
+      );
+      expect(
+        sanitizer.sanitize('Lunch w/ Alice, Bob and Carol'),
+        equals('Lunch w/ [Contact-1], [Contact-2] and [Contact-3]'),
+      );
+    });
+
     test('reset clears contact counter and mapping', () {
       sanitizer.sanitize('w/ Alice Smith');
       expect(sanitizer.contactMap['alice smith'], equals('[Contact-1]'));

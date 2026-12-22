@@ -678,6 +678,88 @@ CREATE TABLE IF NOT EXISTS changes (
         isTrue,
       );
     });
+
+    test('flags every SAF provider authority that has a provider label', () {
+      for (final authority in [
+        'com.google.android.apps.docs.storage',
+        'com.microsoft.skydrive.content.StorageAccessProvider',
+        'com.dropbox.product.android.dbapp.document_provider.documents',
+      ]) {
+        final destination = SafBackupDestination(
+          treeUri: 'content://$authority/tree/x',
+          providerAuthority: authority,
+          store: _FakeSafStore(),
+        );
+        expect(destination.isCloudSynced, isTrue, reason: authority);
+        expect(SafBackupDestination.cloudProviders, contains(authority));
+      }
+    });
+  });
+
+  group('path traversal protection', () {
+    test(
+      'filesystem destination rejects absolute and escaping paths',
+      () async {
+        final destination = FilesystemBackupDestination(
+          rootPath: destinationRoot.path,
+        );
+        expect(
+          () => destination.openRead('/etc/passwd'),
+          throwsA(isA<BackupDestinationException>()),
+        );
+        expect(
+          () => destination.openRead('../outside.db'),
+          throwsA(isA<BackupDestinationException>()),
+        );
+        expect(
+          () => destination.openRead('nested/../../outside.db'),
+          throwsA(isA<BackupDestinationException>()),
+        );
+        await expectLater(
+          destination.delete('../outside.db'),
+          throwsA(isA<BackupDestinationException>()),
+        );
+        await expectLater(
+          destination.list('..'),
+          throwsA(isA<BackupDestinationException>()),
+        );
+      },
+    );
+
+    test('manifest drops generations whose file escapes the store', () {
+      final manifest = BackupManifest.fromJson({
+        'storeId': 'store-1',
+        'generations': [
+          {
+            'file': '../evil.db',
+            'hash': 'abc',
+            'bytes': 1,
+            'schemaVersion': 1,
+            'createdAt': 3,
+            'verified': true,
+          },
+          {
+            'file': '/etc/passwd',
+            'hash': 'abc',
+            'bytes': 1,
+            'schemaVersion': 1,
+            'createdAt': 2,
+            'verified': true,
+          },
+          {
+            'file': 'backup-20261105T090000Z.db',
+            'hash': 'abc',
+            'bytes': 1,
+            'schemaVersion': 1,
+            'createdAt': 1,
+            'verified': true,
+          },
+        ],
+      });
+      expect(manifest.generations.map((generation) => generation.file), [
+        'backup-20261105T090000Z.db',
+      ]);
+    });
   });
 }
 
