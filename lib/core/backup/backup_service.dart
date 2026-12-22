@@ -63,6 +63,11 @@ class BackupGeneration {
     final createdAt = raw['createdAt'];
     final verified = raw['verified'];
     if (file is! String ||
+        file.isEmpty ||
+        file == '.' ||
+        file == '..' ||
+        file.contains('/') ||
+        file.contains('\\') ||
         hash is! String ||
         bytes is! int ||
         schemaVersion is! int ||

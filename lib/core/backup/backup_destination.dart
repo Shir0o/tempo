@@ -251,7 +251,17 @@ class FilesystemBackupDestination implements BackupDestination {
   }
 
   String _resolve(String relativePath) {
+    if (p.isAbsolute(relativePath)) {
+      throw BackupDestinationException(
+        'backup path must be relative: $relativePath',
+      );
+    }
     final resolved = p.normalize(p.join(rootPath, relativePath));
+    if (!p.equals(resolved, rootPath) && !p.isWithin(rootPath, resolved)) {
+      throw BackupDestinationException(
+        'backup path escapes destination: $relativePath',
+      );
+    }
     return resolved;
   }
 
@@ -455,14 +465,7 @@ class ChannelSafDocumentStore implements SafDocumentStore {
 /// copy followed by a destination read-back hash check; only then may the
 /// caller record the generation as valid.
 class SafBackupDestination implements BackupDestination {
-  static const Set<String> cloudProviders = {
-    'com.google.android.apps.docs',
-    'com.microsoft.skydrive',
-    'com.dropbox.android',
-    'com.box.android',
-    'com.pcloud.pcloud',
-    'com.mega.megasync',
-  };
+  static final Set<String> cloudProviders = _providerLabels.keys.toSet();
 
   /// Device-storage providers. A folder here dies with the phone, which is the
   /// one thing a backup destination exists to survive.
@@ -685,19 +688,21 @@ String _lastSegments(String path, int count) {
   return segments.sublist(start).join('/');
 }
 
+/// Known SAF provider authorities mapped to their user-visible provider names.
+const Map<String, String> _providerLabels = {
+  'com.google.android.apps.docs': 'Google Drive',
+  'com.google.android.apps.docs.storage': 'Google Drive',
+  'com.microsoft.skydrive': 'OneDrive',
+  'com.microsoft.skydrive.content.StorageAccessProvider': 'OneDrive',
+  'com.dropbox.android': 'Dropbox',
+  'com.dropbox.product.android.dbapp.document_provider.documents': 'Dropbox',
+  'com.box.android': 'Box',
+  'com.pcloud.pcloud': 'pCloud',
+  'com.mega.megasync': 'MEGA',
+};
+
 String _providerFolderLabel(String authority) {
-  const names = {
-    'com.google.android.apps.docs': 'Google Drive',
-    'com.google.android.apps.docs.storage': 'Google Drive',
-    'com.microsoft.skydrive': 'OneDrive',
-    'com.microsoft.skydrive.content.StorageAccessProvider': 'OneDrive',
-    'com.dropbox.android': 'Dropbox',
-    'com.dropbox.product.android.dbapp.document_provider.documents': 'Dropbox',
-    'com.box.android': 'Box',
-    'com.pcloud.pcloud': 'pCloud',
-    'com.mega.megasync': 'MEGA',
-  };
-  final name = names[authority];
+  final name = _providerLabels[authority];
   return name == null ? 'Chosen folder' : '$name folder';
 }
 
