@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.3](https://github.com/Shir0o/tempo/compare/v1.32.2...v1.32.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** align side-by-side edge steppers in record edit sheet ([#228](https://github.com/Shir0o/tempo/issues/228)) ([75f4c7e](https://github.com/Shir0o/tempo/commit/75f4c7e0407a729e1106513c730901575a7172bc))
+
 ## [1.32.2](https://github.com/Shir0o/tempo/compare/v1.32.1...v1.32.2) (2026-12-22)
 
 
