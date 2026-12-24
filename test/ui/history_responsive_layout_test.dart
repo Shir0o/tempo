@@ -248,6 +248,16 @@ void main() {
     );
   });
 
+  testWidgets('Record edit sheet puts Start beside End at 390 @ 1.0x', (
+    tester,
+  ) async {
+    await expectSideBySideEdgeSteppers(
+      tester,
+      size: const Size(390, 844),
+      textScale: 1.0,
+    );
+  });
+
   testWidgets('Untrack on the latest Record says it joins the open Lap', (
     tester,
   ) async {

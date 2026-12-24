@@ -204,6 +204,24 @@ void main() {
           'history_record_sheet',
           expectVisible: find.text('Split…'),
         );
+        for (final direction in ['earlier', 'later']) {
+          expect(
+            tester
+                .getCenter(find.bySemanticsLabel('End 5 minutes $direction'))
+                .dy,
+            closeTo(
+              tester
+                  .getCenter(
+                    find.bySemanticsLabel('Start 5 minutes $direction'),
+                  )
+                  .dy,
+              0.5,
+            ),
+            reason:
+                'Start and End "$direction" steppers must align in '
+                '${variant.name}/history_record_sheet.',
+          );
+        }
         await _closeTopRoute(tester, find.text('Split…'));
 
         // ------------------------------------------------------------ Totals
