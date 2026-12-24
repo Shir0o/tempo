@@ -624,7 +624,6 @@ class EdgeTimesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final lineColor = TempoColors.ink.withValues(alpha: 0.18);
     final hairline = Container(height: 1, color: lineColor);
-    final divider = BorderSide(color: lineColor);
     return Container(
       padding: sideBySide
           ? const EdgeInsets.symmetric(horizontal: 6, vertical: 6)
@@ -634,18 +633,26 @@ class EdgeTimesCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(TempoRadii.block),
       ),
       child: sideBySide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ? Stack(
               children: [
-                for (final (i, child) in children.indexed)
-                  Expanded(
-                    child: Container(
-                      padding: EdgeInsets.only(left: i > 0 ? 6 : 0),
-                      decoration: i > 0
-                          ? BoxDecoration(border: Border(left: divider))
-                          : null,
-                      child: child,
-                    ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, child) in children.indexed)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            left: i > 0 ? 6 : 0,
+                            right: i < children.length - 1 ? 6 : 0,
+                          ),
+                          child: child,
+                        ),
+                      ),
+                  ],
+                ),
+                if (children.length == 2)
+                  Positioned.fill(
+                    child: Center(child: Container(width: 1, color: lineColor)),
                   ),
               ],
             )
@@ -814,7 +821,7 @@ class EdgeStepper extends StatelessWidget {
                 children: [
                   timeButton(),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [earlier, later],
                   ),
                 ],
