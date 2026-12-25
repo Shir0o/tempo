@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.0](https://github.com/Shir0o/tempo/compare/v1.32.3...v1.33.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** redesign the Add inside and "What was it?" sheets ([#230](https://github.com/Shir0o/tempo/issues/230)) ([3930cb8](https://github.com/Shir0o/tempo/commit/3930cb863e12a8f85f2dc77d3d8dced5a011ea5f))
+
 ## [1.32.3](https://github.com/Shir0o/tempo/compare/v1.32.2...v1.32.3) (2026-12-24)
 
 
