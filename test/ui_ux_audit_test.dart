@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -307,12 +309,20 @@ Future<({TempoDatabase db, DayRecorder recorder})> _pumpAuditApp(
   }
 
   // Relative to now, so the fixture is contiguous and in the past at any hour.
+  // Routine starts no earlier than midnight, so Totals always has a Record
+  // that started today.
   final hour = const Duration(hours: 1).inMilliseconds;
-  final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-  final sleepStart = nowMs - 8 * hour;
-  final sleepEnd = nowMs - 6 * hour;
-  final routineStart = sleepEnd;
-  final routineEnd = nowMs - 3 * hour;
+  final now = DateTime.now();
+  final nowMs = now.millisecondsSinceEpoch;
+  final midnightMs = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).millisecondsSinceEpoch;
+  final routineStart = math.max(midnightMs, nowMs - 6 * hour);
+  final routineEnd = routineStart + (nowMs - routineStart) ~/ 2;
+  final sleepStart = routineStart - 2 * hour;
+  final sleepEnd = routineStart;
 
   await db.insertRecord(
     Record(
