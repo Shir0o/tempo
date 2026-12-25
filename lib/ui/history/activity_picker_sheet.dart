@@ -59,33 +59,10 @@ class _ActivityPicker extends StatefulWidget {
 class _ActivityPickerState extends State<_ActivityPicker> {
   String _query = '';
 
-  /// Activities grouped under their Category in the Categories' own order,
-  /// A–Z inside each; uncategorised ones last under "Other".
-  List<(String?, List<Activity>)> _groups() {
-    final q = _query.trim().toLowerCase();
-    final shown =
-        widget.activities
-            .where((a) => q.isEmpty || a.name.toLowerCase().contains(q))
-            .toList()
-          ..sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          );
-    final known = {for (final c in widget.categories) c.id};
-    final groups = <(String?, List<Activity>)>[
-      for (final c in widget.categories)
-        (c.name, shown.where((a) => a.categoryId == c.id).toList()),
-    ];
-    final other = shown.where((a) => !known.contains(a.categoryId)).toList();
-    groups.add((groups.any((g) => g.$2.isNotEmpty) ? 'Other' : null, other));
-    return groups.where((g) => g.$2.isNotEmpty).toList();
-  }
-
   void _pick(Activity a) => Navigator.of(context).pop(a);
 
   @override
   Widget build(BuildContext context) {
-    final groups = _groups();
-    final searching = _query.trim().isNotEmpty;
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -131,108 +108,414 @@ class _ActivityPickerState extends State<_ActivityPicker> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: TextField(
+              child: _ActivitySearchField(
+                activities: widget.activities,
                 autofocus: true,
-                cursorColor: TempoColors.ink,
-                textInputAction: TextInputAction.search,
                 onChanged: (v) => setState(() => _query = v),
-                onSubmitted: (_) {
-                  if (groups.length == 1 && groups.first.$2.length == 1) {
-                    _pick(groups.first.$2.first);
-                  }
-                },
-                style: TempoText.body.copyWith(
-                  fontSize: 16,
-                  color: TempoColors.ink,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Search ${widget.activities.length} Activities',
-                  hintStyle: TempoText.body.copyWith(
-                    fontSize: 16,
-                    color: TempoColors.inkFaint,
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    color: TempoColors.ink,
-                  ),
-                  filled: true,
-                  fillColor: TempoColors.paper,
-                  contentPadding: const EdgeInsets.all(14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(TempoRadii.row),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(TempoRadii.row),
-                    borderSide: const BorderSide(
-                      color: TempoColors.ink,
-                      width: 2,
-                    ),
-                  ),
-                ),
+                onPick: _pick,
               ),
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                 children: [
-                  if (!searching && widget.suggestions.isNotEmpty) ...[
-                    SheetOverline(widget.aroundLabel),
-                    const SizedBox(height: 8),
-                    _SuggestionRow(
-                      suggestions: widget.suggestions,
-                      currentId: widget.currentId,
-                      onPick: _pick,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  for (final (name, items) in groups) ...[
-                    if (name != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                        child: Text.rich(
-                          TextSpan(
-                            text: name.toUpperCase(),
-                            children: [
-                              TextSpan(
-                                text: '  ${items.length}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: TempoColors.ink.withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
-                          ),
-                          style: TempoText.overline.copyWith(
-                            color: TempoColors.inkMuted,
-                          ),
-                        ),
-                      ),
-                    _ActivityGrid(
-                      items: items,
-                      currentId: widget.currentId,
-                      onPick: _pick,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (groups.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Text(
-                        'No Activity called “${_query.trim()}”. '
-                        'Add it in Activities.',
-                        style: TempoText.body.copyWith(
-                          color: TempoColors.inkMuted,
-                        ),
-                      ),
-                    ),
+                  _ActivityTiles(
+                    activities: widget.activities,
+                    categories: widget.categories,
+                    suggestions: widget.suggestions,
+                    currentId: widget.currentId,
+                    aroundLabel: widget.aroundLabel,
+                    query: _query,
+                    onPick: _pick,
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Opens "What was it?" for an Untracked Record and returns the Activity
+/// picked, or null when dismissed. [onAdjust] runs after the sheet closes from
+/// "Split or adjust".
+Future<Activity?> showUntrackedPicker(
+  BuildContext context, {
+  required List<Activity> activities,
+  required List<Category> categories,
+  required List<Activity> suggestions,
+  required String timeRange,
+  required String duration,
+  required String aroundLabel,
+  required VoidCallback onAdjust,
+}) {
+  return showModalBottomSheet<Activity>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => ActivitySheetFrame(
+      children: [
+        Text(
+          'What was it?',
+          style: TempoText.title.copyWith(fontSize: 22, color: TempoColors.ink),
+        ),
+        const SizedBox(height: 12),
+        _UntrackedTimeCard(
+          timeRange: timeRange,
+          duration: duration,
+          onAdjust: () {
+            Navigator.of(ctx).pop();
+            onAdjust();
+          },
+        ),
+        const SizedBox(height: 16),
+        ActivityChooser(
+          activities: activities,
+          categories: categories,
+          suggestions: suggestions,
+          currentId: null,
+          aroundLabel: aroundLabel,
+          onPick: (a) => Navigator.of(ctx).pop(a),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A tall sheet that scrolls as one page above the keyboard, with an optional
+/// [footer] that stays in view.
+class ActivitySheetFrame extends StatelessWidget {
+  final List<Widget> children;
+  final Widget? footer;
+
+  const ActivitySheetFrame({super.key, required this.children, this.footer});
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      heightFactor: 0.92,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+              ),
+              ?footer,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The hatched card naming the Untracked time being labeled.
+class _UntrackedTimeCard extends StatelessWidget {
+  final String timeRange;
+  final String duration;
+  final VoidCallback onAdjust;
+
+  const _UntrackedTimeCard({
+    required this.timeRange,
+    required this.duration,
+    required this.onAdjust,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TempoText.numeral.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      color: TempoColors.ink,
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(TempoRadii.block),
+      child: ColoredBox(
+        color: TempoColors.track,
+        child: CustomPaint(
+          painter: const HatchPainter(),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text('Untracked', style: style)),
+                    Text(duration, style: style),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      timeRange,
+                      style: style.copyWith(fontSize: 24, letterSpacing: -0.7),
+                    ),
+                    FilledButton(
+                      onPressed: onAdjust,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        backgroundColor: TempoColors.paper,
+                        foregroundColor: TempoColors.ink,
+                        shape: const StadiumBorder(),
+                        textStyle: TempoText.label.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: const Text('Split or adjust'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The search field and Activity tiles as one block inside a scrolling sheet.
+class ActivityChooser extends StatefulWidget {
+  final List<Activity> activities;
+  final List<Category> categories;
+  final List<Activity> suggestions;
+  final String? currentId;
+  final String aroundLabel;
+  final ValueChanged<Activity> onPick;
+
+  const ActivityChooser({
+    super.key,
+    required this.activities,
+    required this.categories,
+    required this.suggestions,
+    required this.currentId,
+    required this.aroundLabel,
+    required this.onPick,
+  });
+
+  @override
+  State<ActivityChooser> createState() => _ActivityChooserState();
+}
+
+class _ActivityChooserState extends State<ActivityChooser> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onQuery(String _) {
+    setState(() {});
+    // Bring the field to the top so its results show above the keyboard.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context);
+    });
+  }
+
+  void _pick(Activity a) {
+    if (_search.text.isNotEmpty) {
+      // Back from the search to the top of the sheet.
+      setState(_search.clear);
+      Scrollable.maybeOf(context)?.position.jumpTo(0);
+    }
+    FocusScope.of(context).unfocus();
+    widget.onPick(a);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ActivitySearchField(
+          activities: widget.activities,
+          controller: _search,
+          onChanged: _onQuery,
+          onPick: _pick,
+        ),
+        const SizedBox(height: 14),
+        _ActivityTiles(
+          activities: widget.activities,
+          categories: widget.categories,
+          suggestions: widget.suggestions,
+          currentId: widget.currentId,
+          aroundLabel: widget.aroundLabel,
+          query: _search.text,
+          onPick: _pick,
+        ),
+      ],
+    );
+  }
+}
+
+List<Activity> _matching(List<Activity> activities, String query) {
+  final q = query.trim().toLowerCase();
+  return activities
+      .where((a) => q.isEmpty || a.name.toLowerCase().contains(q))
+      .toList();
+}
+
+/// Search over [activities]. Submitting picks the match when there is one.
+class _ActivitySearchField extends StatelessWidget {
+  final List<Activity> activities;
+  final TextEditingController? controller;
+  final bool autofocus;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<Activity> onPick;
+
+  const _ActivitySearchField({
+    required this.activities,
+    this.controller,
+    this.autofocus = false,
+    required this.onChanged,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      autofocus: autofocus,
+      cursorColor: TempoColors.ink,
+      textInputAction: TextInputAction.search,
+      onChanged: onChanged,
+      onSubmitted: (v) {
+        final matches = _matching(activities, v);
+        if (matches.length == 1) onPick(matches.first);
+      },
+      style: TempoText.body.copyWith(fontSize: 16, color: TempoColors.ink),
+      decoration: InputDecoration(
+        hintText: 'Search ${activities.length} Activities',
+        hintStyle: TempoText.body.copyWith(
+          fontSize: 16,
+          color: TempoColors.inkFaint,
+        ),
+        prefixIcon: const Icon(Icons.search_rounded, color: TempoColors.ink),
+        filled: true,
+        fillColor: TempoColors.paper,
+        contentPadding: const EdgeInsets.all(14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(TempoRadii.row),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(TempoRadii.row),
+          borderSide: const BorderSide(color: TempoColors.ink, width: 2),
+        ),
+      ),
+    );
+  }
+}
+
+/// The "Around" row, then every Activity matching [query] as colour tiles
+/// under its Category.
+class _ActivityTiles extends StatelessWidget {
+  final List<Activity> activities;
+  final List<Category> categories;
+  final List<Activity> suggestions;
+  final String? currentId;
+  final String aroundLabel;
+  final String query;
+  final ValueChanged<Activity> onPick;
+
+  const _ActivityTiles({
+    required this.activities,
+    required this.categories,
+    required this.suggestions,
+    required this.currentId,
+    required this.aroundLabel,
+    required this.query,
+    required this.onPick,
+  });
+
+  /// Activities grouped under their Category in the Categories' own order,
+  /// A–Z inside each; uncategorised ones last under "Other".
+  List<(String?, List<Activity>)> _groups() {
+    final shown = _matching(activities, query)
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final known = {for (final c in categories) c.id};
+    final groups = <(String?, List<Activity>)>[
+      for (final c in categories)
+        (c.name, shown.where((a) => a.categoryId == c.id).toList()),
+    ];
+    final other = shown.where((a) => !known.contains(a.categoryId)).toList();
+    groups.add((groups.any((g) => g.$2.isNotEmpty) ? 'Other' : null, other));
+    return groups.where((g) => g.$2.isNotEmpty).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = _groups();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (query.trim().isEmpty && suggestions.isNotEmpty) ...[
+          SheetOverline(aroundLabel),
+          const SizedBox(height: 8),
+          _SuggestionRow(
+            suggestions: suggestions,
+            currentId: currentId,
+            onPick: onPick,
+          ),
+          const SizedBox(height: 16),
+        ],
+        for (final (name, items) in groups) ...[
+          if (name != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text.rich(
+                TextSpan(
+                  text: name.toUpperCase(),
+                  children: [
+                    TextSpan(
+                      text: '  ${items.length}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: TempoColors.ink.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ],
+                ),
+                style: TempoText.overline.copyWith(color: TempoColors.inkMuted),
+              ),
+            ),
+          _ActivityGrid(items: items, currentId: currentId, onPick: onPick),
+          const SizedBox(height: 12),
+        ],
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(4),
+            child: Text(
+              'No Activity called “${query.trim()}”. '
+              'Add it in Activities.',
+              style: TempoText.body.copyWith(color: TempoColors.inkMuted),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -488,8 +771,7 @@ class _ActivityTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (current)
-                  const Icon(Icons.check_rounded, color: TempoColors.ink),
+                if (current) Icon(Icons.check_rounded, color: fg),
               ],
             ),
           ),

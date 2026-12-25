@@ -669,6 +669,148 @@ class EdgeTimesCard extends StatelessWidget {
   }
 }
 
+/// "Add inside"'s time: the host Record as a bar cut around the new piece,
+/// and a card in the new piece's colour pointing up at it, so the From and To
+/// in [child] read as the new piece's own.
+class InsideTimeCard extends StatelessWidget {
+  final int beforeMs;
+  final int insideMs;
+  final int afterMs;
+  final Color hostColor;
+  final Color insideColor;
+  final String heading;
+  final Widget child;
+
+  const InsideTimeCard({
+    super.key,
+    required this.beforeMs,
+    required this.insideMs,
+    required this.afterMs,
+    required this.hostColor,
+    required this.insideColor,
+    required this.heading,
+    required this.child,
+  });
+
+  static const _outline = BorderSide(color: TempoColors.ink, width: 2);
+
+  Widget _segment(int ms, Color color, {bool inside = false}) => Expanded(
+    flex: math.max(1, ms ~/ 1000),
+    child: Container(
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(TempoRadii.row),
+        border: inside ? const Border.fromBorderSide(_outline) : null,
+      ),
+      child: Text(
+        UiHelpers.formatDurationHuman(ms),
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        style: TempoText.label.copyWith(
+          color: TempoColors.onActivityColor(color),
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final onInside = TempoColors.onActivityColor(insideColor);
+    final headingStyle = TempoText.title.copyWith(
+      color: onInside,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    // The new piece's middle along the bar, kept clear of the card's corners.
+    final middle = (beforeMs + insideMs / 2) / (beforeMs + insideMs + afterMs);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            if (beforeMs > 0) ...[
+              _segment(beforeMs, hostColor),
+              const SizedBox(width: 2),
+            ],
+            _segment(insideMs, insideColor, inside: true),
+            if (afterMs > 0) ...[
+              const SizedBox(width: 2),
+              _segment(afterMs, hostColor),
+            ],
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final center = (middle * width).clamp(32.0, width - 32);
+            return Padding(
+              padding: EdgeInsets.only(left: center - 10),
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: CustomPaint(
+                  size: Size(20, 10),
+                  painter: _NotchPainter(),
+                ),
+              ),
+            );
+          },
+        ),
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: insideColor,
+            borderRadius: BorderRadius.circular(TempoRadii.card),
+            border: const Border.fromBorderSide(_outline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Text(heading, style: headingStyle)),
+                    const SizedBox(width: 8),
+                    Text(
+                      UiHelpers.formatDurationHuman(insideMs),
+                      style: headingStyle,
+                    ),
+                  ],
+                ),
+              ),
+              child,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The ink triangle joining [InsideTimeCard]'s card to the piece above it.
+class _NotchPainter extends CustomPainter {
+  const _NotchPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width / 2, 0)
+        ..lineTo(size.width, size.height)
+        ..lineTo(0, size.height)
+        ..close(),
+      Paint()..color = TempoColors.ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotchPainter oldDelegate) => false;
+}
+
 /// One edge row inside [EdgeTimesCard]: the edge name (and Day when the
 /// Record spans days) over its zone on the left, then − time + at a fixed
 /// width on the right.

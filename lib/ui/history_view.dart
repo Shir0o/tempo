@@ -177,105 +177,43 @@ class _HistoryViewState extends State<HistoryView> {
   }
 
   Future<void> _openLabelUntrackedDialog(Record record) async {
-    final activity = await _pickActivity(record, offerCorrections: true);
+    final activities = _chooserActivities();
+    final startedAt = record.startedAtEpochMs;
+    final activity = await showUntrackedPicker(
+      context,
+      activities: activities,
+      categories: _categories,
+      suggestions: _suggestionsAround(record, startedAt, activities),
+      timeRange: UiHelpers.formatZonedTimeRange(record),
+      duration: UiHelpers.formatDurationHuman(
+        record.endedAtEpochMs - startedAt,
+      ),
+      aroundLabel: _aroundLabel(record, startedAt),
+      onAdjust: () => _openEditRecordDialog(record),
+    );
     if (activity == null) return;
     await _applyEdit(() => _commands.relabel(record.id, activity.id));
   }
 
-  /// The Activity chooser. Returns null when the sheet is dismissed.
-  /// [offerCorrections] adds a way into the full edit sheet, so an Untracked
-  /// Record can still be split or resized.
-  Future<Activity?> _pickActivity(
-    Record record, {
-    bool offerCorrections = false,
-  }) async {
-    final activities = _chooserActivities();
-    final timeRange = UiHelpers.formatZonedTimeRange(record);
+  /// A few of [activities] usually started around [atEpochMs]'s time of day,
+  /// read in [record]'s start zone.
+  List<Activity> _suggestionsAround(
+    Record record,
+    int atEpochMs,
+    List<Activity> activities,
+  ) => [
+    for (final id in activitiesAroundTime(
+      _records.where((r) => r.id != record.id),
+      atEpochMs: atEpochMs,
+      timezoneId: record.timezoneId,
+      nowEpochMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      allowed: {for (final a in activities) a.id},
+    ))
+      _activitiesMap[id]!,
+  ];
 
-    return showModalBottomSheet<Activity>(
-      context: context,
-      builder: (ctx) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'What was it?',
-                      style: TempoText.title.copyWith(
-                        color: TempoColors.ink,
-                        fontSize: 22,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Untracked · $timeRange',
-                      style: TempoText.label.copyWith(
-                        color: TempoColors.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  children: [
-                    for (final activity in activities)
-                      ListTile(
-                        minTileHeight: 52,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(TempoRadii.row),
-                        ),
-                        leading: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: UiHelpers.parseHexColor(activity.colorHex),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                        ),
-                        title: Text(
-                          activity.name,
-                          style: TempoText.body.copyWith(
-                            color: TempoColors.ink,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () => Navigator.of(ctx).pop(activity),
-                      ),
-                  ],
-                ),
-              ),
-              if (offerCorrections)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: TempoColors.ink,
-                      minimumSize: const Size(0, 48),
-                      textStyle: TempoText.label,
-                    ),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      _openEditRecordDialog(record);
-                    },
-                    child: const Text('Split or adjust this time'),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  String _aroundLabel(Record record, int atEpochMs) =>
+      'Around ${DateFormat('HH:mm').format(wallClockAt(record.timezoneId, atEpochMs))}';
 
   /// Runs a correction, then reloads. Refusals are shown in plain language.
   Future<bool> _applyEdit(Future<Object?> Function() action) async {
@@ -327,6 +265,7 @@ class _HistoryViewState extends State<HistoryView> {
       toMs = hostEnd - third;
     }
     Activity? chosen;
+    var suggestions = _suggestionsAround(record, fromMs, choices);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -336,6 +275,11 @@ class _HistoryViewState extends State<HistoryView> {
           builder: (ctx, setModalState) {
             String clock(int ms) =>
                 DateFormat('HH:mm').format(wallClockAt(zone, ms));
+
+            void moveFrom(int ms) => setModalState(() {
+              fromMs = ms;
+              suggestions = _suggestionsAround(record, ms, choices);
+            });
 
             Future<void> pickTime(bool isFrom) async {
               final current = isFrom ? fromMs : toMs;
@@ -363,130 +307,25 @@ class _HistoryViewState extends State<HistoryView> {
                 _showEditMessage('Pick a time inside $hostName.');
                 return;
               }
-              setModalState(() => isFrom ? fromMs = ms : toMs = ms);
+              if (isFrom) {
+                moveFrom(ms);
+              } else {
+                setModalState(() => toMs = ms);
+              }
             }
 
-            Widget segment(int ms, Color color) {
-              final fg =
-                  ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-                  ? Colors.white
-                  : TempoColors.ink;
-              return Expanded(
-                flex: math.max(1, ms ~/ 1000),
-                child: Container(
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(TempoRadii.row),
-                  ),
-                  child: Text(
-                    UiHelpers.formatDurationHuman(ms),
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: TempoText.label.copyWith(
-                      color: fg,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              );
-            }
-
-            final before = fromMs - hostStart;
-            final after = hostEnd - toMs;
             final innerColor = chosen == null
-                ? TempoColors.track
+                ? TempoColors.paper
                 : UiHelpers.parseHexColor(chosen!.colorHex);
             final zoneFrom = zoneAbbreviationAt(zone, fromMs);
             final zoneTo = zoneAbbreviationAt(zone, toMs);
 
-            return SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            return ActivitySheetFrame(
+              footer: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'What was inside?',
-                      style: TempoText.title.copyWith(
-                        color: TempoColors.ink,
-                        fontSize: 22,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Inside $hostName · '
-                      '${UiHelpers.formatZonedTimeRange(record)}',
-                      style: TempoText.label.copyWith(
-                        color: TempoColors.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        if (before > 0) ...[
-                          segment(before, hostColor),
-                          const SizedBox(width: 2),
-                        ],
-                        segment(toMs - fromMs, innerColor),
-                        if (after > 0) ...[
-                          const SizedBox(width: 2),
-                          segment(after, hostColor),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const SheetOverline('Activity'),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final activity in choices)
-                          SheetChip(
-                            label: activity.name,
-                            swatch: UiHelpers.parseHexColor(activity.colorHex),
-                            selected: activity.id == chosen?.id,
-                            onTap: () => setModalState(() => chosen = activity),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    EdgeTimesCard(
-                      sideBySide: true,
-                      children: [
-                        EdgeStepper(
-                          half: true,
-                          edgeName: 'From',
-                          zone: zoneFrom,
-                          time: clock(fromMs),
-                          onEarlier: fromMs - stepMs >= hostStart
-                              ? () => setModalState(() => fromMs -= stepMs)
-                              : null,
-                          onLater: fromMs + stepMs < toMs
-                              ? () => setModalState(() => fromMs += stepMs)
-                              : null,
-                          onPickTime: () => pickTime(true),
-                        ),
-                        EdgeStepper(
-                          half: true,
-                          edgeName: 'To',
-                          zone: zoneTo,
-                          time: clock(toMs),
-                          onEarlier: toMs - stepMs > fromMs
-                              ? () => setModalState(() => toMs -= stepMs)
-                              : null,
-                          onLater: toMs + stepMs <= hostEnd
-                              ? () => setModalState(() => toMs += stepMs)
-                              : null,
-                          onPickTime: () => pickTime(false),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
                     Text(
                       record.isUntracked
                           ? 'The time on either side stays Untracked.'
@@ -528,6 +367,9 @@ class _HistoryViewState extends State<HistoryView> {
                               minimumSize: const Size.fromHeight(48),
                               backgroundColor: TempoColors.ink,
                               foregroundColor: Colors.white,
+                              disabledBackgroundColor: TempoColors.ink
+                                  .withValues(alpha: 0.12),
+                              disabledForegroundColor: TempoColors.inkMuted,
                               shape: const StadiumBorder(),
                               textStyle: const TextStyle(
                                 fontFamily: tempoFontFamily,
@@ -536,7 +378,9 @@ class _HistoryViewState extends State<HistoryView> {
                               ),
                             ),
                             child: Text(
-                              chosen == null ? 'Add' : 'Add ${chosen!.name}',
+                              chosen == null
+                                  ? 'Pick an Activity'
+                                  : 'Add ${chosen!.name}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -547,6 +391,80 @@ class _HistoryViewState extends State<HistoryView> {
                   ],
                 ),
               ),
+              children: [
+                Text(
+                  'Add inside $hostName',
+                  style: TempoText.title.copyWith(
+                    color: TempoColors.ink,
+                    fontSize: 22,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$hostName · ${UiHelpers.formatZonedTimeRange(record)} · '
+                  '${UiHelpers.formatDurationHuman(hostEnd - hostStart)}',
+                  style: TempoText.label.copyWith(
+                    color: TempoColors.inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                InsideTimeCard(
+                  beforeMs: fromMs - hostStart,
+                  insideMs: toMs - fromMs,
+                  afterMs: hostEnd - toMs,
+                  hostColor: hostColor,
+                  insideColor: innerColor,
+                  heading: chosen == null
+                      ? 'When was it?'
+                      : 'When was ${chosen!.name}?',
+                  child: EdgeTimesCard(
+                    sideBySide: true,
+                    children: [
+                      EdgeStepper(
+                        half: true,
+                        edgeName: 'From',
+                        zone: zoneFrom,
+                        time: clock(fromMs),
+                        onEarlier: fromMs - stepMs >= hostStart
+                            ? () => moveFrom(fromMs - stepMs)
+                            : null,
+                        onLater: fromMs + stepMs < toMs
+                            ? () => moveFrom(fromMs + stepMs)
+                            : null,
+                        onPickTime: () => pickTime(true),
+                      ),
+                      EdgeStepper(
+                        half: true,
+                        edgeName: 'To',
+                        zone: zoneTo,
+                        time: clock(toMs),
+                        onEarlier: toMs - stepMs > fromMs
+                            ? () => setModalState(() => toMs -= stepMs)
+                            : null,
+                        onLater: toMs + stepMs <= hostEnd
+                            ? () => setModalState(() => toMs += stepMs)
+                            : null,
+                        onPickTime: () => pickTime(false),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'What was it?',
+                  style: TempoText.title.copyWith(color: TempoColors.ink),
+                ),
+                const SizedBox(height: 10),
+                ActivityChooser(
+                  activities: choices,
+                  categories: _categories,
+                  suggestions: suggestions,
+                  currentId: chosen?.id,
+                  aroundLabel: _aroundLabel(record, fromMs),
+                  onPick: (a) => setModalState(() => chosen = a),
+                ),
+              ],
             );
           },
         );
@@ -610,15 +528,12 @@ class _HistoryViewState extends State<HistoryView> {
     if (current != null && current.isArchived) activities.insert(0, current);
     // A few Activities usually started around this Record's time of day, so
     // the common relabel is one tap; the rest wait behind the picker.
-    final aroundIds = activitiesAroundTime(
-      _records.where((r) => r.id != record.id),
-      atEpochMs: record.startedAtEpochMs,
-      timezoneId: record.timezoneId,
-      nowEpochMs: DateTime.now().toUtc().millisecondsSinceEpoch,
-      allowed: {for (final a in activities) a.id},
+    final around = _suggestionsAround(
+      record,
+      record.startedAtEpochMs,
+      activities,
     );
-    final around = [for (final id in aroundIds) _activitiesMap[id]!];
-    final aroundLabel = 'Around ${DateFormat('HH:mm').format(startClock)}';
+    final aroundLabel = _aroundLabel(record, record.startedAtEpochMs);
 
     /// Asks for a wall-clock time in [zone] on the date of [currentMs] and
     /// returns its instant, or null when dismissed. A time that falls on the
