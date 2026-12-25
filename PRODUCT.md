@@ -20,7 +20,7 @@ Unlike cloud-locked, corporate subscription trackers (Toggl, Clockify, Harvest) 
 - **100% Offline-First & Private**: Data lives in a local SQLite database owned exclusively by the user, with optional private Google Drive sync.
 - **True Wear OS Companion**: Built with native Jetpack Compose for Wear OS, featuring sub-second startup, low-power ambient mode, Watch Face complications, and dynamic ProtoLayout tiles that never drain battery or suppress incoming notifications.
 - **Ecosystem Interoperability**: Continuous live CSV export matching Simple Time Tracker schemas for seamless consumption by BNPB, paired with a universal deep-link bus (`tempo://start`) and Android broadcast intents.
-- **Local AI Analysis via MCP**: Offline stdio MCP server for Claude Desktop, Gemini, or local models with automated, deterministic PII sanitization that redacts contact names before analysis.
+- **Local AI Analysis via MCP**: Offline stdio MCP server for Claude Desktop, Gemini, or local models with deterministic PII redaction that pseudonymizes contact names after `w/` and `with ` markers and masks emails, phone numbers, and URLs before analysis. Names and notes that lack a marker pass through otherwise unredacted.
 
 ## Operating Context
 
@@ -49,7 +49,7 @@ Unlike cloud-locked, corporate subscription trackers (Toggl, Clockify, Harvest) 
   - Android `tempo://start?activity=...` URL scheme.
   - Android Broadcast Intents (`app.tempo.action.START_TIMER`) for Tasker, NFC tags, and Bluetooth triggers.
 - **Privacy & Security**:
-  - Deterministic PII Sanitizer (`--sanitize-pii`) masking contact names after `w/` markers with session pseudonyms (`[Contact-1]`) and redacting emails/phones before payloads reach LLMs.
+  - Deterministic PII Sanitizer (`--sanitize-pii`) pseudonymizing contact names after `w/` and `with ` markers with session-consistent pseudonyms (`[Contact-1]`) and masking emails, phone numbers, and URLs before payloads reach LLMs. Names and notes that lack a marker pass through otherwise unredacted.
   - Guarded MCP write operations disabled by default unless `--allow-writes` is explicitly passed.
 
 ## Brand Commitments
@@ -64,5 +64,5 @@ Unlike cloud-locked, corporate subscription trackers (Toggl, Clockify, Harvest) 
 2. **Never Miss a Notification**: Watch interactions must execute an Action-and-Exit pattern, immediately returning to the watch face so system alerts and communications remain unblocked.
 3. **Data Sovereign & Local-First**: Time history is deeply personal. All data resides on physical hardware in open formats (SQLite, CSV, JSON); synchronization uses private user accounts (Google Drive) without middlemen.
 4. **The Day Is Continuous**: Every moment belongs to a Record or the open Lap. Every label is 1 tap with a 3-second Undo window, and any past Record's start or end can be moved later — so an accidental tap costs nothing.
-5. **Private AI Assistance**: AI analysis must be performed locally via MCP with deterministic sanitization so personal names, notes, and contacts are never leaked to cloud models.
+5. **Private AI Assistance**: AI analysis must be performed locally via MCP with deterministic, marker-based redaction: contact names after `w/` and `with ` markers become session pseudonyms, and emails, phone numbers, and URLs are masked. Names and notes that lack a marker pass through otherwise unredacted.
 6. **True to Where You Were**: Records show the local times they were lived in and their true durations, across any time zone or daylight saving change.
