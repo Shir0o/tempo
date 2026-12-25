@@ -235,6 +235,12 @@ Ledger Paper sheet: title, then a 52px Activity icon preview beside the name fie
 ### Activity picker
 Opened from "Change" or "All N" over the edit sheet. Back chevron, "Change Activity" and the times; a search field that opens the keyboard; "Around HH:mm" as three Activity blocks; then every Activity as 48px rows under its Category (Categories in their order, A–Z inside), a check on the current one. Picking stages it on the edit sheet; Save applies.
 
+### Add inside sheet
+Ledger Paper sheet at 92% height, scrolling as one page with its actions pinned. Title "Add inside <Record>" over the Record's times and length. The time comes first: the Record as a bar cut around the new piece (2px ink outline), and under it a card in the new piece's colour with an ink notch pointing at that piece, headed "When was it?" ("When was Lunch?" once picked) over From and To on Insert Paper. Then "What was it?": the search field, "Around HH:mm" and colour tiles of the Activity picker, the pick ringed in ink. Footer: what happens to the outer pieces, Cancel, and "Add <Activity>" ("Pick an Activity", disabled, until one is).
+
+### "What was it?" sheet
+Opened from an Untracked block in History; same frame. A hatched card holds "Untracked", its length, its times in 24px and a "Split or adjust" pill that opens the edit sheet. Below it the same search, "Around" row and colour tiles; one tap labels the time.
+
 ### Activity filter sheet
 Ledger Paper bottom sheet at 70% height, opened from the magnifier in "What was it?". Header "Find an Activity" with the context line "Label 10:06 → now · 25m". Search field on Insert Paper with a clear × and an optional mic. Result rows are 48px tall with a 16px radius: 28px Activity icon, name at 600, optional uppercase category, and today's total right-aligned in tabular figures. The empty state names the query and offers Clear and Manage Activities.
 
