@@ -218,7 +218,7 @@ One component (`ActivityIcon`) draws an Activity's icon everywhere: a swatch in 
 Hatched Ledger Paper with 28px lower corners: date and logged total, lap title, lap timer, the 00–24 strip, then two equal buttons for the last Activity: "Still <Activity>" (ink primary with an Activity-colour dot) and "<Activity> again" (outline). Split lives only in the History edit sheet and the watch.
 
 ### Last logged row
-Under the Lap panel on Today, while the latest tracked Record ended today: a Night Card row (16px radius) with an Activity-colour bar, overline "LAST LOGGED", and the name with its range and duration, or with its note once it has one. A pill on the right opens the note sheet for that Record: "Add note" (paper fill, ink text) or "Edit note" (Hairline outline). This keeps a one-off note one tap away after the undo bar is gone.
+Under the Lap panel on Today, while the latest tracked Record ended today: a Night Card row (16px radius) with an Activity-colour bar, overline "LAST LOGGED", and the name with its range and duration, or with its note once it has one. An "Edit" pill (paper fill, ink text) on the right opens the quick edit sheet for that Record, so its times and note stay one tap away after the undo bar is gone.
 
 ### Day strip
 16px tall, 4–8px radius. Records in Activity colours, Untracked hatched on Strip Track, the open Lap in ink, zone changes marked with a 2px tick. Always has a screen-reader label describing each span.
@@ -245,7 +245,10 @@ Opened from an Untracked block in History; same frame. A hatched card holds "Unt
 Ledger Paper bottom sheet at 70% height, opened from the magnifier in "What was it?". Header "Find an Activity" with the context line "Label 10:06 → now · 25m". Search field on Insert Paper with a clear × and an optional mic. Result rows are 48px tall with a 16px radius: 28px Activity icon, name at 600, optional uppercase category, and today's total right-aligned in tabular figures. The empty state names the query and offers Clear and Manage Activities.
 
 ### Undo bar
-Night Card, 16px radius: "Logged **Errands** 08:42–10:06" and a lime text button "Undo · 3" counting down.
+Night Card, 16px radius: "Logged **Errands** 08:42–10:06", a white text button "Edit" that opens the quick edit sheet, and a lime text button "Undo · 3" counting down.
+
+### Quick edit sheet
+Ledger Paper sheet for the Record just logged, from "Edit" on the undo bar or the Last logged row. Header: Activity icon, name in 24px over the date, and the live length with its change pill. Then the edit sheet's Start and End card, with one line under it: what time given up becomes ("09:51–10:06 becomes Untracked") or why Start is at its limit ("Starts right after Commute"). − on Start stops at the labeled Record before it and + on End at now. Then People, note and Tags, with Cancel and Save.
 
 ### Navigation
 Night background, no top border tint. Selected tab: a lime pill behind the icon, ink icon, white bold label. Unselected: Fog icon and label.

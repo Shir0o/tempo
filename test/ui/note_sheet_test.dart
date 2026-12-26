@@ -140,10 +140,10 @@ void main() {
     expect(result()!.comment, 'John 9 w/ Sam');
   });
 
-  testWidgets('Skip returns nothing', (tester) async {
+  testWidgets('Cancel returns nothing', (tester) async {
     final result = await openSheet(tester);
 
-    await tester.tap(find.text('Skip'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(result(), isNull);
   });

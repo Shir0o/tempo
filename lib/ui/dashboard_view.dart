@@ -180,7 +180,7 @@ class _DashboardViewState extends State<DashboardView>
   Activity? _lastActivity;
 
   /// The latest tracked Record, when it ended today: shown under the Lap panel
-  /// so a note can be added after the undo bar is gone.
+  /// so it can be edited after the undo bar is gone.
   Record? _lastRecord;
   _UndoState? _undo;
   bool _isLoading = true;
@@ -479,7 +479,7 @@ class _DashboardViewState extends State<DashboardView>
   );
 
   /// Labels the Lap with [activity] picked by hand (a block, a pin or the
-  /// filter). No Tags are filled in: those come with "Add note".
+  /// filter). No Tags are filled in: those come with "Edit".
   Future<void> _labelManually(Activity activity) async {
     await _labelActivity(activity);
   }
@@ -816,17 +816,25 @@ class _DashboardViewState extends State<DashboardView>
     );
   }
 
-  /// "Add note" on the undo bar: People, comment and Tags for the Record the
-  /// label just closed, saved through the annotate command. A Record labeled
-  /// without Tags opens with the Tags its Activity usually carries; how they
-  /// are edited here counts as Tag feedback.
-  Future<void> _addNote(Record record) async {
+  /// "Edit" on the undo bar and the Last logged row: Start, End, People,
+  /// comment and Tags for the latest Record, saved through the annotate and
+  /// adjustEdges commands. A Record labeled without Tags opens with the Tags
+  /// its Activity usually carries; how they are edited here counts as Tag
+  /// feedback.
+  Future<void> _editLogged(Record record) async {
     setState(() => _undo = null);
     final activity = _activitiesById[record.activityId];
     try {
       final choices = await _noteChoices(record.activityId);
       if (!mounted) return;
       final activityId = record.activityId!;
+      final previous = choices.records
+          .where(
+            (r) =>
+                r.id != record.id &&
+                r.endedAtEpochMs <= record.startedAtEpochMs,
+          )
+          .firstOrNull;
       final prefill = record.comment.isEmpty
           ? _notePrefill(
               choices.records,
@@ -852,9 +860,16 @@ class _DashboardViewState extends State<DashboardView>
         context,
         activityName: activity?.name ?? 'Record',
         activityColor: UiHelpers.parseHexColor(activity?.colorHex),
-        subtitle:
-            '${_rangeLabel(record)} · '
-            '${UiHelpers.formatDurationHuman(record.durationMs)}',
+        times: activity == null
+            ? null
+            : NoteSheetTimes(
+                activity: activity,
+                record: record,
+                previous: previous,
+                previousName:
+                    _activitiesById[previous?.activityId]?.name ??
+                    'the Record before',
+              ),
         tags: choices.tags,
         people: choices.people,
         initialComment: record.comment,
@@ -886,10 +901,28 @@ class _DashboardViewState extends State<DashboardView>
           ),
         );
       }
+      final startMs = note.startEpochMs;
+      final endMs = note.endEpochMs;
+      final startChanged =
+          startMs != null && startMs != record.startedAtEpochMs;
+      final endChanged = endMs != null && endMs != record.endedAtEpochMs;
+      String? refused;
+      if (startChanged || endChanged) {
+        try {
+          await _commands.adjustEdges(
+            record.id,
+            startEpochMs: startChanged ? startMs : null,
+            endEpochMs: endChanged ? endMs : null,
+          );
+        } on RecordEditRefused catch (e) {
+          refused = e.message;
+        }
+      }
       await _loadData();
-      if (saved == null) _showQueued('The note is waiting for the phone.');
+      if (saved == null) _showQueued('The edit is waiting for the phone.');
+      if (refused != null) _showError(refused);
     } catch (e) {
-      _showError('Failed to save the note: $e');
+      _showError('Failed to save the edit: $e');
     }
   }
 
@@ -945,7 +978,6 @@ class _DashboardViewState extends State<DashboardView>
           beforeEpochMs: nowMs,
         ),
         confirmLabel: 'Log ${activity.name}',
-        dismissLabel: 'Cancel',
       );
       if (note == null) return;
       if (fromSuggestion || combo != null) {
@@ -2077,8 +2109,8 @@ class _DashboardViewState extends State<DashboardView>
 
   // ------------------------------------------------------------------ Undo bar
 
-  /// "Last logged": the latest Record with a note button, so a one-off note
-  /// needs no trip through History.
+  /// "Last logged": the latest Record with an Edit button, so fixing its times
+  /// or adding a one-off note needs no trip through History.
   Widget _buildLastLoggedRow(Record record) {
     final activity = _activitiesById[record.activityId];
     final hasNote = record.comment.isNotEmpty;
@@ -2147,24 +2179,20 @@ class _DashboardViewState extends State<DashboardView>
             ),
             const SizedBox(width: 8),
             TextButton(
-              onPressed: () => _addNote(record),
+              onPressed: () => _editLogged(record),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 44),
-                backgroundColor: hasNote ? Colors.transparent : _panel,
-                foregroundColor: hasNote ? Colors.white : _ink,
-                shape: StadiumBorder(
-                  side: hasNote
-                      ? const BorderSide(color: TempoColors.line)
-                      : BorderSide.none,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                backgroundColor: _panel,
+                foregroundColor: _ink,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 textStyle: const TextStyle(
                   fontFamily: _fontFamily,
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              child: Text(hasNote ? 'Edit note' : 'Add note'),
+              child: const Text('Edit'),
             ),
           ],
         ),
@@ -2238,7 +2266,7 @@ class _DashboardViewState extends State<DashboardView>
             ),
             if (undo.record.activityId != null)
               TextButton(
-                onPressed: () => _addNote(undo.record),
+                onPressed: () => _editLogged(undo.record),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 48),
                   foregroundColor: Colors.white,
@@ -2249,7 +2277,7 @@ class _DashboardViewState extends State<DashboardView>
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                child: const Text('Add note'),
+                child: const Text('Edit'),
               ),
             TextButton(
               onPressed: _undoLast,

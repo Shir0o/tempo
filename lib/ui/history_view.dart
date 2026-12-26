@@ -535,45 +535,6 @@ class _HistoryViewState extends State<HistoryView> {
     );
     final aroundLabel = _aroundLabel(record, record.startedAtEpochMs);
 
-    /// Asks for a wall-clock time in [zone] on the date of [currentMs] and
-    /// returns its instant, or null when dismissed. A time that falls on the
-    /// wrong side of the other edge is read as the neighbouring Day, so
-    /// "22:00 → 02:00" works without a date field.
-    Future<int?> pickInstant(
-      BuildContext context,
-      String zone,
-      int currentMs, {
-      required bool isEndEdge,
-    }) async {
-      final clock = wallClockAt(zone, currentMs);
-      final time = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(clock),
-      );
-      if (time == null) return null;
-      var wall = DateTime.utc(
-        clock.year,
-        clock.month,
-        clock.day,
-        time.hour,
-        time.minute,
-      );
-      var instant = epochMsFromWallClock(
-        wall,
-        zone,
-        referenceEpochMs: currentMs,
-      );
-      if (isEndEdge && instant <= pendingStartMs) {
-        wall = wall.add(const Duration(days: 1));
-      } else if (!isEndEdge && instant >= pendingEndMs) {
-        wall = wall.subtract(const Duration(days: 1));
-      } else {
-        return instant;
-      }
-      instant = epochMsFromWallClock(wall, zone, referenceEpochMs: currentMs);
-      return instant;
-    }
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -923,10 +884,11 @@ class _HistoryViewState extends State<HistoryView> {
                   ? () => setModalState(() => pendingStartMs += stepMs)
                   : null,
               onPickTime: () async {
-                final ms = await pickInstant(
+                final ms = await pickEdgeTime(
                   context,
-                  pendingStartZone,
-                  pendingStartMs,
+                  zone: pendingStartZone,
+                  startMs: pendingStartMs,
+                  endMs: pendingEndMs,
                   isEndEdge: false,
                 );
                 if (ms == null) return;
@@ -955,10 +917,11 @@ class _HistoryViewState extends State<HistoryView> {
                   ? () => setModalState(() => pendingEndMs += stepMs)
                   : null,
               onPickTime: () async {
-                final ms = await pickInstant(
+                final ms = await pickEdgeTime(
                   context,
-                  pendingEndZone,
-                  pendingEndMs,
+                  zone: pendingEndZone,
+                  startMs: pendingStartMs,
+                  endMs: pendingEndMs,
                   isEndEdge: true,
                 );
                 if (ms == null) return;

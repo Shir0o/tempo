@@ -1,9 +1,15 @@
+import 'dart:math' as math;
+
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/state/auto_advance.dart';
 import '../core/state/note_suggestions.dart';
 import '../core/state/people_index.dart';
+import '../core/time/timezone_id.dart';
 import '../data/models/models.dart';
+import 'activity_icon.dart';
+import 'helpers/ui_helpers.dart';
 import 'history/history_widgets.dart';
 import 'theme/tempo_theme.dart';
 
@@ -12,13 +18,40 @@ class NoteSheetResult {
   final String comment;
   final List<String> tagIds;
 
-  const NoteSheetResult({required this.comment, required this.tagIds});
+  /// The Edges chosen with [NoteSheetTimes]; null when the sheet had none.
+  final int? startEpochMs;
+  final int? endEpochMs;
+
+  const NoteSheetResult({
+    required this.comment,
+    required this.tagIds,
+    this.startEpochMs,
+    this.endEpochMs,
+  });
+}
+
+/// The logged Record whose Start and End the sheet edits.
+class NoteSheetTimes {
+  final Activity activity;
+  final Record record;
+
+  /// The labeled Record before this one and its Activity's name: Start can't
+  /// move into its time.
+  final Record? previous;
+  final String previousName;
+
+  const NoteSheetTimes({
+    required this.activity,
+    required this.record,
+    this.previous,
+    this.previousName = '',
+  });
 }
 
 /// The compact note sheet: People, comment and Tags for one Record.
 ///
-/// Used after a label ("Add note", with Save / Skip) and before one
-/// (long-press, with Cancel / `Log <Activity>`). Returns null when skipped or
+/// Used after a label ("Edit", with [times] adding Start and End) and before
+/// one (long-press, confirmed with `Log <Activity>`). Returns null when
 /// dismissed. [suggestedReading] prefills an empty comment (a RecurringNote
 /// or an AutoAdvance reading). [suggestReading] gives the AutoAdvance reading
 /// for a first Person (null for none), used only when [initialComment] has no
@@ -27,7 +60,7 @@ Future<NoteSheetResult?> showNoteSheet(
   BuildContext context, {
   required String activityName,
   required Color activityColor,
-  required String subtitle,
+  String subtitle = '',
   required List<Tag> tags,
   required List<String> people,
   String initialComment = '',
@@ -35,7 +68,7 @@ Future<NoteSheetResult?> showNoteSheet(
   String suggestedReading = '',
   String? Function(String? firstPerson)? suggestReading,
   String confirmLabel = 'Save',
-  String dismissLabel = 'Skip',
+  NoteSheetTimes? times,
 }) {
   return showModalBottomSheet<NoteSheetResult>(
     context: context,
@@ -54,7 +87,7 @@ Future<NoteSheetResult?> showNoteSheet(
           ? suggestReading
           : null,
       confirmLabel: confirmLabel,
-      dismissLabel: dismissLabel,
+      times: times,
     ),
   );
 }
@@ -69,7 +102,7 @@ class _NoteSheet extends StatefulWidget {
   final List<String> initialTagIds;
   final String? Function(String? firstPerson)? suggestReading;
   final String confirmLabel;
-  final String dismissLabel;
+  final NoteSheetTimes? times;
 
   const _NoteSheet({
     required this.activityName,
@@ -81,7 +114,7 @@ class _NoteSheet extends StatefulWidget {
     required this.initialTagIds,
     required this.suggestReading,
     required this.confirmLabel,
-    required this.dismissLabel,
+    required this.times,
   });
 
   @override
@@ -94,6 +127,9 @@ class _NoteSheetState extends State<_NoteSheet> {
   );
   late List<String> _tagIds = List.of(widget.initialTagIds);
   late final String? _contactId = contactTagId(widget.tags);
+  static const _stepMs = 5 * Duration.millisecondsPerMinute;
+  late int _startMs = widget.times?.record.startedAtEpochMs ?? 0;
+  late int _endMs = widget.times?.record.endedAtEpochMs ?? 0;
 
   @override
   void dispose() {
@@ -102,8 +138,143 @@ class _NoteSheetState extends State<_NoteSheet> {
   }
 
   void _confirm() {
-    Navigator.of(context)
-        .pop(NoteSheetResult(comment: _comment.text.trim(), tagIds: _tagIds));
+    Navigator.of(context).pop(
+      NoteSheetResult(
+        comment: _comment.text.trim(),
+        tagIds: _tagIds,
+        startEpochMs: widget.times == null ? null : _startMs,
+        endEpochMs: widget.times == null ? null : _endMs,
+      ),
+    );
+  }
+
+  /// The Activity and live length, then Start beside End, each moving in
+  /// 5-minute steps. Start stops at the labeled Record before it and End at
+  /// now, since those moves are refused.
+  List<Widget> _editHeader(NoteSheetTimes times) {
+    final record = times.record;
+    final floorMs = times.previous?.endedAtEpochMs;
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final startWall = wallClockAt(record.timezoneId, _startMs);
+    final endWall = wallClockAt(record.endTimezoneId, _endMs);
+    final spansDays = !DateUtils.isSameDay(startWall, endWall);
+    final day = DateFormat('EEE d MMM');
+    String clock(String zone, int ms) =>
+        DateFormat('HH:mm').format(wallClockAt(zone, ms));
+
+    void setStart(int ms) =>
+        setState(() => _startMs = floorMs == null ? ms : math.max(floorMs, ms));
+    void setEnd(int ms) => setState(() => _endMs = math.min(nowMs, ms));
+    Future<void> pick({required bool isEndEdge}) async {
+      final ms = await pickEdgeTime(
+        context,
+        zone: isEndEdge ? record.endTimezoneId : record.timezoneId,
+        startMs: _startMs,
+        endMs: _endMs,
+        isEndEdge: isEndEdge,
+      );
+      if (ms == null || !mounted) return;
+      isEndEdge ? setEnd(ms) : setStart(ms);
+    }
+
+    // What happens to the time given up, or why Start can't go earlier.
+    final freed = [
+      if (_startMs > record.startedAtEpochMs)
+        '${clock(record.timezoneId, record.startedAtEpochMs)}–'
+            '${clock(record.timezoneId, _startMs)}',
+      if (_endMs < record.endedAtEpochMs)
+        '${clock(record.endTimezoneId, _endMs)}–'
+            '${clock(record.endTimezoneId, record.endedAtEpochMs)}',
+    ];
+    final hint = freed.isNotEmpty
+        ? '${freed.join(' and ')} '
+              '${freed.length == 1 ? 'becomes' : 'become'} Untracked'
+        : floorMs == _startMs
+        ? 'Starts right after ${times.previousName}'
+        : '';
+
+    return [
+      Row(
+        children: [
+          ActivityIcon(times.activity, size: 40, bordered: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.activityName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TempoText.title.copyWith(
+                    color: TempoColors.ink,
+                    fontSize: 24,
+                  ),
+                ),
+                Text(
+                  day.format(startWall),
+                  style: TempoText.label.copyWith(color: TempoColors.inkMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          DurationReadout(
+            duration: UiHelpers.formatDurationHuman(_endMs - _startMs),
+            deltaMs: _endMs - _startMs - record.elapsedMs,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      EdgeTimesCard(
+        sideBySide: true,
+        children: [
+          EdgeStepper(
+            half: true,
+            edgeName: 'Start',
+            zone: zoneAbbreviationAt(record.timezoneId, _startMs),
+            day: spansDays ? day.format(startWall) : null,
+            time: clock(record.timezoneId, _startMs),
+            onEarlier: floorMs == null || _startMs > floorMs
+                ? () => setStart(_startMs - _stepMs)
+                : null,
+            onLater: _startMs + _stepMs < _endMs
+                ? () => setStart(_startMs + _stepMs)
+                : null,
+            onPickTime: () => pick(isEndEdge: false),
+          ),
+          EdgeStepper(
+            half: true,
+            edgeName: 'End',
+            zone: zoneAbbreviationAt(record.endTimezoneId, _endMs),
+            day: spansDays ? day.format(endWall) : null,
+            time: clock(record.endTimezoneId, _endMs),
+            onEarlier: _endMs - _stepMs > _startMs
+                ? () => setEnd(_endMs - _stepMs)
+                : null,
+            // Under a minute from now there is nothing visible to add.
+            onLater: nowMs - _endMs >= Duration.millisecondsPerMinute
+                ? () => setEnd(_endMs + _stepMs)
+                : null,
+            onPickTime: () => pick(isEndEdge: true),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            hint,
+            style: TempoText.label.copyWith(
+              color: TempoColors.inkMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   @override
@@ -120,43 +291,46 @@ class _NoteSheetState extends State<_NoteSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                container: true,
-                label: '${widget.activityName}, ${widget.subtitle}',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: widget.activityColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        widget.activityName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TempoText.title.copyWith(
-                          color: TempoColors.ink,
-                          fontSize: 22,
+              if (widget.times case final times?)
+                ..._editHeader(times)
+              else
+                Semantics(
+                  container: true,
+                  label: '${widget.activityName}, ${widget.subtitle}',
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: widget.activityColor,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      widget.subtitle,
-                      style: TempoText.label.copyWith(
-                        color: TempoColors.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          widget.activityName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TempoText.title.copyWith(
+                            color: TempoColors.ink,
+                            fontSize: 22,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Text(
+                        widget.subtitle,
+                        style: TempoText.label.copyWith(
+                          color: TempoColors.inkMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               const SizedBox(height: 14),
               const SheetOverline('With'),
               PeopleChips(
@@ -212,7 +386,7 @@ class _NoteSheetState extends State<_NoteSheet> {
                 children: [
                   Expanded(
                     child: SheetOutlineButton(
-                      label: widget.dismissLabel,
+                      label: 'Cancel',
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ),
