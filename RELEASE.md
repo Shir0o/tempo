@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.0](https://github.com/Shir0o/tempo/compare/v1.33.0...v1.34.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** edit times and note from the undo bar ([#236](https://github.com/Shir0o/tempo/issues/236)) ([2c540eb](https://github.com/Shir0o/tempo/commit/2c540ebfdece2cfb65b012feac3dc8cf54867e72))
+
 ## [1.33.0](https://github.com/Shir0o/tempo/compare/v1.32.3...v1.33.0) (2026-12-25)
 
 
