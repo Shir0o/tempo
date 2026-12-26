@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/state/day_recorder.dart';
+import '../../core/time/timezone_id.dart';
 import '../../data/models/tag.dart';
 import '../helpers/ui_helpers.dart';
 import '../theme/tempo_theme.dart';
@@ -809,6 +810,42 @@ class _NotchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _NotchPainter oldDelegate) => false;
+}
+
+/// Asks for a wall-clock time in [zone] for one edge of [startMs]–[endMs], on
+/// that edge's date, and returns its instant, or null when dismissed. A time
+/// that falls on the wrong side of the other edge is read as the neighbouring
+/// Day, so "22:00 → 02:00" works without a date field.
+Future<int?> pickEdgeTime(
+  BuildContext context, {
+  required String zone,
+  required int startMs,
+  required int endMs,
+  required bool isEndEdge,
+}) async {
+  final currentMs = isEndEdge ? endMs : startMs;
+  final clock = wallClockAt(zone, currentMs);
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(clock),
+  );
+  if (time == null) return null;
+  var wall = DateTime.utc(
+    clock.year,
+    clock.month,
+    clock.day,
+    time.hour,
+    time.minute,
+  );
+  final instant = epochMsFromWallClock(wall, zone, referenceEpochMs: currentMs);
+  if (isEndEdge && instant <= startMs) {
+    wall = wall.add(const Duration(days: 1));
+  } else if (!isEndEdge && instant >= endMs) {
+    wall = wall.subtract(const Duration(days: 1));
+  } else {
+    return instant;
+  }
+  return epochMsFromWallClock(wall, zone, referenceEpochMs: currentMs);
 }
 
 /// One edge row inside [EdgeTimesCard]: the edge name (and Day when the

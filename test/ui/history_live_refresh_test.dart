@@ -79,7 +79,7 @@ void main() {
     final (db, dayRecorder) = await openStore();
     await pumpApp(tester, db, dayRecorder);
 
-    // Today labels, then the snackbar's "Add note" annotates the Record it
+    // Today labels, then the undo bar's "Edit" annotates the Record it
     // closed; neither moves the open Lap again.
     final record = await dayRecorder.label('act-read');
     await tester.pump();

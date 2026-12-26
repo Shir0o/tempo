@@ -200,7 +200,7 @@ void main() {
     },
   );
 
-  testWidgets('a tap logs no Tags; Add note fills in the usual ones', (
+  testWidgets('a tap logs no Tags; Edit fills in the usual ones', (
     WidgetTester tester,
   ) async {
     final db = await TempoDatabase.openInMemory(
@@ -265,8 +265,8 @@ void main() {
     expect(logged.tagIds, isEmpty);
     expect(await SuggestionFeedbackStore.load(db), isEmpty);
 
-    // "Add note" opens with the Tags Walk usually has; saving keeps them.
-    await tester.tap(find.text('Add note').first);
+    // "Edit" opens with the Tags Walk usually has; saving keeps them.
+    await tester.tap(find.text('Edit').first);
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

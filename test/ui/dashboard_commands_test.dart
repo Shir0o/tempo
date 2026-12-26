@@ -178,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('LAST LOGGED'), findsOneWidget);
-    await tester.tap(find.text('Add note'));
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'pharmacy run');
@@ -187,11 +187,58 @@ void main() {
 
     final records = await db.getRecords(trackedOnly: true);
     expect(records.single.comment, 'pharmacy run');
-    expect(find.text('Edit note'), findsOneWidget);
     expect(find.textContaining('pharmacy run'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     dayRecorder.dispose();
     await db.close();
   });
+
+  testWidgets(
+    'Edit on Last logged moves End and stops Start at its neighbour',
+    (tester) async {
+      final (db, dayRecorder) = await openStore();
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      const minute = Duration.millisecondsPerMinute;
+      // Reading, then Coding right after it, in time before the open Lap.
+      Record past(String id, String activityId, int from, int to) => Record(
+        id: id,
+        activityId: activityId,
+        startedAtEpochMs: now - from * minute,
+        endedAtEpochMs: now - to * minute,
+        timezoneId: 'UTC',
+        createdAtEpochMs: now,
+        updatedAtEpochMs: now,
+      );
+      await db.insertRecord(past('read', 'act-read', 12, 10));
+      final code = past('code', 'act-code', 10, 0);
+      await db.insertRecord(code);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardView(dayRecorder: dayRecorder, database: db),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Starts right after Reading'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Start 5 minutes earlier'));
+      await tester.tap(find.bySemanticsLabel('End 5 minutes earlier'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('becomes Untracked'), findsOneWidget);
+      expect(find.text('−5m'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      final saved = (await db.getRecordById('code'))!;
+      expect(saved.startedAtEpochMs, code.startedAtEpochMs);
+      expect(saved.endedAtEpochMs, code.endedAtEpochMs - 5 * minute);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      dayRecorder.dispose();
+      await db.close();
+    },
+  );
 }
