@@ -30,6 +30,9 @@ report() {
   grep -E " flutter +:|ANR in" "$OUT/logcat.txt" | tail -n 40
 }
 
+# A slow emulator can show "isn't responding" for one of its own apps, on top of
+# this one. A freeze of this app is still caught by crashed().
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$APK" || exit 1
 if [ -f .maestro/setup.sh ]; then
   bash .maestro/setup.sh || exit 1
