@@ -491,7 +491,7 @@ class SafBackupDestination implements BackupDestination {
   bool get isOwnStorage => onDeviceProviders.contains(providerAuthority);
 
   @override
-  bool get isCloudSynced => cloudProviders.contains(providerAuthority);
+  bool get isCloudSynced => !isOwnStorage;
 
   @override
   bool get isOpen => _open;

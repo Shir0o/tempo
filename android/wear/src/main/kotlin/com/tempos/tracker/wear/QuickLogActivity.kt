@@ -435,6 +435,7 @@ fun QuickLogScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Say an Activity")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         voicePending = true
         try {
