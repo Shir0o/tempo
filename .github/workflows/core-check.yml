@@ -47,7 +47,7 @@ jobs:
       # A watch can't be paired here, so the sync between watch and phone is
       # tested without one.
       - name: Test watch sync
-        run: flutter test test/wearable_data_layer_registration_test.dart test/wearable_overnight_sync_test.dart test/wearable_sync_service_test.dart
+        run: flutter test test/wearable
 
       # Same release mode and shrinking as the store build, for the emulator's
       # processor and with the debug key.
