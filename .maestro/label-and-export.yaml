@@ -1,0 +1,43 @@
+# Label time as an activity, find it in History, and save the CSV.
+appId: com.tempos.tracker
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "What was it.*"
+    timeout: 60000
+
+# Label the time so far as Reading.
+- tapOn: "(Pinned: Reading|Reading, ).*"
+- extendedWaitUntil:
+    visible: "LAST LOGGED"
+    timeout: 20000
+- tapOn: "History.*Tab.*"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 20000
+
+# Save the CSV.
+- tapOn: "Settings.*Tab.*"
+- scrollUntilVisible:
+    element: "Spreadsheet in Drive.*"
+    direction: DOWN
+- tapOn: "Spreadsheet in Drive.*"
+- scrollUntilVisible:
+    element: "Save a copy to this device.*"
+    direction: DOWN
+- tapOn: "Save a copy to this device.*"
+- extendedWaitUntil:
+    visible: "Exported CSV:.*"
+    timeout: 20000
+
+# The labeled time is still there after a restart.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "What was it.*"
+    timeout: 60000
+- tapOn: "History.*Tab.*"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 20000

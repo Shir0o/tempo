@@ -13,8 +13,14 @@ permissions:
   contents: write
 
 jobs:
+  core-check:
+    name: Core check
+    uses: ./.github/workflows/core-check.yml
+
   build-and-publish:
     name: Build, attach, and upload release
+    # Nothing is built or uploaded until the app opens and its core features work.
+    needs: core-check
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
