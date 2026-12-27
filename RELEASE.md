@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.1](https://github.com/Shir0o/tempo/compare/v1.34.0...v1.34.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **privacy:** prefer offline speech and warn on unknown cloud backups ([#238](https://github.com/Shir0o/tempo/issues/238)) ([77367b0](https://github.com/Shir0o/tempo/commit/77367b080b58c2005c8cc19edc179ff4f8e57ea8))
+
 ## [1.34.0](https://github.com/Shir0o/tempo/compare/v1.33.0...v1.34.0) (2026-12-26)
 
 
