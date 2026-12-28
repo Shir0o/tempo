@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.3](https://github.com/Shir0o/tempo/compare/v1.34.2...v1.34.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui:** wrap history header action on narrow screens ([#244](https://github.com/Shir0o/tempo/issues/244)) ([973ceaa](https://github.com/Shir0o/tempo/commit/973ceaab08d62f8d3397951a6a00ab3084f6843a))
+
 ## [1.34.2](https://github.com/Shir0o/tempo/compare/v1.34.1...v1.34.2) (2026-12-28)
 
 
