@@ -130,10 +130,7 @@ void main() {
 
     test('masks bare 10-digit phone numbers without masking short numbers or timestamps', () {
       expect(sanitizer.sanitize('Call 4155551234'), equals('Call [PHONE]'));
-      expect(
-        sanitizer.sanitize('Phone: 5551234567'),
-        equals('Phone: [PHONE]'),
-      );
+      expect(sanitizer.sanitize('Phone: 5551234567'), equals('Phone: [PHONE]'));
       expect(sanitizer.sanitize('Count is 12345'), equals('Count is 12345'));
       expect(sanitizer.sanitize('Year 2026'), equals('Year 2026'));
       expect(
