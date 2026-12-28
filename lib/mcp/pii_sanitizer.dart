@@ -25,11 +25,14 @@ class PIISanitizer {
   );
 
   static final RegExp _phoneRegex = RegExp(
-    r'(?:(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b|(?:\+\d{10,14})\b)',
+    r'(?:(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b|(?:\+\d{10,14})\b|\b[2-9]\d{9}\b)',
   );
 
-  /// An uppercase initial such as `A.`.
-  static const String _initial = r"\p{Lu}\.";
+  /// One or more dotted uppercase initials such as `A.` or `J.R.`.
+  static const String _initial = r"(?:\p{Lu}\.)+";
+
+  /// Honorific/title abbreviations with periods, such as `Dr.`.
+  static const String _honorific = r"(?:Mr|Mrs|Ms|Dr|Prof)\.";
 
   /// A capitalized name word (case-sensitive so lowercase prose is not
   /// swallowed into a name).
@@ -45,6 +48,7 @@ class PIISanitizer {
   /// lowercase particles. Lowercase prose words that are not particles stop
   /// the match.
   static const String _namePattern =
+      "(?:$_honorific\\s+)?"
       "(?:$_nameParticle\\s+)*$_nameCore"
       "(?:\\s+(?:$_nameParticle\\s+)*$_nameCore)*";
 

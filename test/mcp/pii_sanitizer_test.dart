@@ -97,6 +97,52 @@ void main() {
       );
     });
 
+    test('masks honorifics and dotted initials together with surnames', () {
+      expect(
+        sanitizer.sanitize('Meeting w/ Mr. Smith'),
+        equals('Meeting w/ [Contact-1]'),
+      );
+      expect(
+        sanitizer.sanitize('Call with Mrs. Jones'),
+        equals('Call with [Contact-2]'),
+      );
+      expect(
+        sanitizer.sanitize('Lunch with Ms. Lee'),
+        equals('Lunch with [Contact-3]'),
+      );
+      expect(
+        sanitizer.sanitize('Visit with Dr. Patel'),
+        equals('Visit with [Contact-4]'),
+      );
+      expect(
+        sanitizer.sanitize('Class with Prof. García'),
+        equals('Class with [Contact-5]'),
+      );
+      expect(
+        sanitizer.sanitize('1:1 w/ J.R. Smith'),
+        equals('1:1 w/ [Contact-6]'),
+      );
+      expect(
+        sanitizer.sanitize('Sync w/ J.R. Smith'),
+        equals('Sync w/ [Contact-6]'),
+      );
+    });
+
+    test('masks bare 10-digit phone numbers without masking short numbers or timestamps', () {
+      expect(sanitizer.sanitize('Call 4155551234'), equals('Call [PHONE]'));
+      expect(sanitizer.sanitize('Phone: 5551234567'), equals('Phone: [PHONE]'));
+      expect(sanitizer.sanitize('Count is 12345'), equals('Count is 12345'));
+      expect(sanitizer.sanitize('Year 2026'), equals('Year 2026'));
+      expect(
+        sanitizer.sanitize('Timestamp 1767225600'),
+        equals('Timestamp 1767225600'),
+      );
+      expect(
+        sanitizer.sanitize('Order 41555512345'),
+        equals('Order 41555512345'),
+      );
+    });
+
     test('preserves non-PII comments verbatim', () {
       final comment =
           'Refactoring SQLite database state machine and fixing unit tests';
