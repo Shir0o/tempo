@@ -251,6 +251,39 @@ void main() {
       },
     );
 
+    test('the release job installs Ruby gems from a committed lockfile', () {
+      final lockfile = File('Gemfile.lock');
+      expect(
+        lockfile.existsSync(),
+        isTrue,
+        reason: 'Gemfile.lock must be committed so release gems are pinned',
+      );
+      final lock = lockfile.readAsStringSync();
+      expect(lock, contains('fastlane ('));
+      expect(lock, contains('google-api-client ('));
+
+      final workflow = _loadWorkflow(_workflowFile('release.yml'));
+      final runs = _allSteps(workflow)
+          .map((entry) => entry['run'])
+          .whereType<String>()
+          .toList();
+      expect(
+        runs.any((run) => RegExp(r'bundle install\s+--frozen').hasMatch(run)),
+        isTrue,
+        reason: 'release.yml must install gems with a frozen lockfile',
+      );
+      expect(
+        runs.map((run) => run.trim()),
+        isNot(contains('bundle install')),
+        reason: 'an unpinned bundle install resolves new gems at release time',
+      );
+      expect(
+        runs.any((run) => run.contains('bundle exec fastlane')),
+        isTrue,
+        reason: 'fastlane must run through Bundler',
+      );
+    });
+
     test('a single action updater keeps the pins current', () {
       final dependabot = File('.github/dependabot.yml').readAsStringSync();
       expect(dependabot, contains('package-ecosystem: github-actions'));

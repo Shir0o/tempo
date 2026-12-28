@@ -74,7 +74,7 @@ jobs:
           bundler-cache: false
 
       - name: Install Ruby dependencies
-        run: bundle install
+        run: bundle install --frozen
 
       - name: Install dependencies
         run: flutter pub get
