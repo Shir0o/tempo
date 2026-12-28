@@ -194,6 +194,17 @@ void main() {
           'history',
           expectVisible: find.byType(HistoryDayCard),
         );
+        expect(
+          tester
+              .getSize(
+                find.descendant(
+                  of: find.byType(HistoryView),
+                  matching: find.text('History'),
+                ),
+              )
+              .height,
+          lessThan(70),
+        );
 
         await _tap(
           tester,

@@ -1237,26 +1237,36 @@ class _HistoryViewState extends State<HistoryView> {
   Widget _buildScreenTitle() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text(
               'History',
               style: TempoText.screenTitle.copyWith(color: Colors.white),
             ),
-          ),
-          TextButton.icon(
-            key: const ValueKey('history-jump-to-date'),
-            onPressed: _pickHistoryDate,
-            icon: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: const Text('Jump to date'),
-            style: TextButton.styleFrom(
-              foregroundColor: TempoColors.accent,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              textStyle: TempoText.label.copyWith(fontWeight: FontWeight.w600),
+            TextButton.icon(
+              key: const ValueKey('history-jump-to-date'),
+              onPressed: _pickHistoryDate,
+              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+              label: const Text('Jump to date'),
+              style: TextButton.styleFrom(
+                foregroundColor: TempoColors.accent,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                textStyle: TempoText.label.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
