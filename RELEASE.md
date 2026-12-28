@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.2](https://github.com/Shir0o/tempo/compare/v1.34.1...v1.34.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **privacy:** redact honorifics/10-digit phones and pin Maestro ([#241](https://github.com/Shir0o/tempo/issues/241)) ([e3750d5](https://github.com/Shir0o/tempo/commit/e3750d5063203824939a1cc3d7fb319c51acc63c))
+
 ## [1.34.1](https://github.com/Shir0o/tempo/compare/v1.34.0...v1.34.1) (2026-12-27)
 
 
