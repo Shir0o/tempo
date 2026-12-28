@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.4](https://github.com/Shir0o/tempo/compare/v1.34.3...v1.34.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **security:** commit Gemfile.lock and freeze bundle install in release.yml (closes [#242](https://github.com/Shir0o/tempo/issues/242)) ([#246](https://github.com/Shir0o/tempo/issues/246)) ([246a6ae](https://github.com/Shir0o/tempo/commit/246a6ae8f33b483e51b28223c82f65a62e6d41b5))
+
 ## [1.34.3](https://github.com/Shir0o/tempo/compare/v1.34.2...v1.34.3) (2026-12-28)
 
 
