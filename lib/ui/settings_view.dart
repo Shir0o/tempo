@@ -12,6 +12,7 @@ import '../../core/deep_link_service.dart';
 import '../../core/export/csv_export_engine.dart';
 import '../../core/import/stt_import_service.dart';
 import '../../core/state/day_recorder.dart';
+import '../../core/state/person_edits.dart';
 import '../../core/state/suggestion_feedback.dart';
 import '../../core/state/suggestion_impressions.dart';
 import '../../core/state/today_order.dart';
@@ -80,6 +81,9 @@ class _SettingsViewState extends State<SettingsView> {
   /// Stored votes on suggestions, shown so they can be reset.
   int _feedbackCount = 0;
 
+  /// People hidden from suggestions, shown so they can be brought back.
+  List<String> _hiddenPeople = [];
+
   /// Bumped on every rebuild so an open second-level page redraws with it.
   final ValueNotifier<int> _revision = ValueNotifier(0);
 
@@ -88,6 +92,9 @@ class _SettingsViewState extends State<SettingsView> {
     super.initState();
     _loadActivities();
     _loadFeedbackCount();
+    _loadHiddenPeople();
+    // Hiding a name from a note sheet ticks this too.
+    widget.dayRecorder?.recordsRevision.addListener(_loadHiddenPeople);
     _loadExportSettings();
     _loadAutomationSetting();
     _loadBackupSettings();
@@ -107,6 +114,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   void dispose() {
+    widget.dayRecorder?.recordsRevision.removeListener(_loadHiddenPeople);
     widget.todayOrder?.removeListener(_onTodayOrderChanged);
     _revision.dispose();
     super.dispose();
@@ -154,6 +162,43 @@ class _SettingsViewState extends State<SettingsView> {
       // Feedback is optional; a read failure shows none.
     }
   }
+
+  Future<void> _loadHiddenPeople() async {
+    try {
+      final hidden = await HiddenPeople.load(widget.database);
+      if (mounted) setState(() => _hiddenPeople = hidden);
+    } catch (_) {
+      // Optional like feedback; a read failure shows none.
+    }
+  }
+
+  /// Suggests a hidden Person again.
+  Future<void> _showPerson(String name) async {
+    await HiddenPeople.set(widget.database, name, hidden: false);
+    await _loadHiddenPeople();
+    _bumpCatalog();
+  }
+
+  /// Everyone hidden from suggestions; tapping a name brings it back.
+  List<Widget> _buildHiddenPeoplePage() => [
+    Text(
+      _hiddenPeople.isEmpty
+          ? 'No hidden names. Press and hold a name under With, then Hide, to '
+                'stop suggesting it.'
+          : 'These names are not suggested. Past entries still have them.',
+      style: TempoText.body.copyWith(color: TempoColors.textMuted),
+    ),
+    const SizedBox(height: 16),
+    if (_hiddenPeople.isNotEmpty)
+      _buildGroup([
+        for (final name in _hiddenPeople)
+          _SettingsRow(
+            title: name,
+            trailing: const _RowAction(label: 'Show again'),
+            onTap: () => _showPerson(name),
+          ),
+      ]),
+  ];
 
   Future<void> _resetSuggestionFeedback() async {
     final confirm = await showDialog<bool>(
@@ -805,6 +850,14 @@ class _SettingsViewState extends State<SettingsView> {
                 subtitle: 'Labels, and which one is the Contact tag',
                 opensPage: true,
                 onTap: _openTagManager,
+              ),
+              _SettingsRow(
+                title: 'Hidden names',
+                subtitle: _hiddenPeople.isEmpty
+                    ? 'Press and hold a name under With to hide it'
+                    : '${_hiddenPeople.length} not suggested',
+                opensPage: true,
+                onTap: () => _openPage('Hidden names', _buildHiddenPeoplePage),
               ),
               _SettingsRow(
                 title: 'Order on Today',

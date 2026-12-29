@@ -13,10 +13,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/database/store_lifecycle.dart';
 import '../../data/database/tempo_database.dart';
+import '../state/person_edits.dart';
 import '../state/suggestion_feedback.dart';
 import 'backup_destination.dart';
 
-typedef _BackupMarker = ({int seq, int feedbackRevision});
+typedef _BackupMarker = ({int seq, int feedbackRevision, String hiddenPeople});
 
 /// One entry of the destination manifest.
 class BackupGeneration {
@@ -356,10 +357,11 @@ class BackupService {
   Future<bool> isDirtyForTesting() => _isDirty();
 
   /// The change-log head when the `changes` table exists, otherwise the newest
-  /// Record or Lap timestamp, plus the suggestion-feedback revision. The two
-  /// values stay separate: the feedback revision is an epoch timestamp and can
-  /// be larger than the change sequence, so folding them into one max would let
-  /// a later Record change hide behind a larger feedback revision.
+  /// Record or Lap timestamp, plus the suggestion-feedback revision and the
+  /// hidden People, which have no change row. The two numbers stay separate:
+  /// the feedback revision is an epoch timestamp and can be larger than the
+  /// change sequence, so folding them into one max would let a later Record
+  /// change hide behind a larger feedback revision.
   Future<_BackupMarker> _currentMarker() async {
     final captured = await _captureChangeSeq();
     var seq = captured.seq;
@@ -390,7 +392,11 @@ class BackupService {
       feedbackRevision =
           int.tryParse(feedbackRows.first['value'] as String? ?? '') ?? 0;
     }
-    return (seq: seq, feedbackRevision: feedbackRevision);
+    return (
+      seq: seq,
+      feedbackRevision: feedbackRevision,
+      hiddenPeople: await database.getSetting(HiddenPeople.storageKey) ?? '',
+    );
   }
 
   // ---------------------------------------------------------------------------

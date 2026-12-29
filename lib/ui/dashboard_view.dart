@@ -11,6 +11,7 @@ import '../../core/state/auto_advance.dart';
 import '../../core/state/day_recorder.dart';
 import '../../core/state/note_suggestions.dart';
 import '../../core/state/people_index.dart';
+import '../../core/state/person_edits.dart';
 import '../../core/state/record_commands.dart';
 import '../../core/state/suggestion_engine.dart';
 import '../../core/state/suggestion_feedback.dart';
@@ -27,6 +28,7 @@ import 'helpers/activity_order.dart';
 import 'helpers/suggestion_reason_text.dart';
 import 'helpers/ui_helpers.dart';
 import 'note_sheet.dart';
+import 'person_editor.dart';
 import 'theme/tempo_theme.dart';
 
 /// Phone home screen, laid out as design D (Color Blocks): a hatched Lap panel
@@ -691,16 +693,31 @@ class _DashboardViewState extends State<DashboardView>
   }
 
   /// The Tags and the People to offer in the note sheet, People seen with
-  /// [activityId] first, and the Records they were read from.
-  Future<({List<Tag> tags, List<String> people, List<Record> records})>
+  /// [activityId] first, the Records they were read from, and the People not
+  /// to suggest.
+  Future<
+    ({
+      List<Tag> tags,
+      List<String> people,
+      List<Record> records,
+      Set<String> hidden,
+    })
+  >
   _noteChoices(String? activityId) async {
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     final tags = await widget.database.getAllTags();
     final records = await _noteHistory();
+    final hidden = await HiddenPeople.loadKeys(widget.database);
     return (
       tags: tags,
-      people: rankPeople(records, nowEpochMs: nowMs, activityId: activityId),
+      people: rankPeople(
+        records,
+        nowEpochMs: nowMs,
+        activityId: activityId,
+        hidden: hidden,
+      ),
       records: records,
+      hidden: hidden,
     );
   }
 
@@ -712,12 +729,14 @@ class _DashboardViewState extends State<DashboardView>
     String activityId,
     int targetEpochMs,
     String zoneId,
+    Set<String> hidden,
   ) {
     return recurringNote(
           records,
           activityId: activityId,
           targetEpochMs: targetEpochMs,
           targetZoneId: zoneId,
+          hidden: hidden,
         )?.comment ??
         suggestedReading(
           records,
@@ -754,6 +773,7 @@ class _DashboardViewState extends State<DashboardView>
         activityIds: [for (final a in suggested) a.id],
         targetEpochMs: targetMs,
         targetZoneId: _lapStartZoneId,
+        hidden: await HiddenPeople.loadKeys(widget.database),
         limit: 4,
       );
       final net = ContextualSuggestionEngine.feedbackNet(
@@ -841,6 +861,7 @@ class _DashboardViewState extends State<DashboardView>
               activityId,
               record.startedAtEpochMs,
               record.timezoneId,
+              choices.hidden,
             )
           : '';
       final contactTag = contactTagId(choices.tags);
@@ -856,6 +877,7 @@ class _DashboardViewState extends State<DashboardView>
             )
           : const <String>[];
       final startTags = record.tagIds.isEmpty ? learned : record.tagIds;
+      var records = choices.records;
       final note = await showNoteSheet(
         context,
         activityName: activity?.name ?? 'Record',
@@ -878,10 +900,15 @@ class _DashboardViewState extends State<DashboardView>
             : tagIdsWithContact(startTags, contactTag, hasPeople: true),
         suggestedReading: prefill,
         suggestReading: (first) => suggestedReading(
-          choices.records,
+          records,
           activityId: activityId,
           firstPerson: first,
           beforeEpochMs: record.startedAtEpochMs,
+        ),
+        personEditor: PersonEditor(
+          database: widget.database,
+          commands: _commands,
+          onRenamed: (_, _) async => records = await _noteHistory(),
         ),
       );
       if (note == null) return;
@@ -954,6 +981,7 @@ class _DashboardViewState extends State<DashboardView>
             activity.id,
             lap?.startedAtEpochMs ?? nowMs,
             _lapStartZoneId,
+            choices.hidden,
           );
       // The same Tags a tap would fill, for the People the note starts with.
       final learned = _learnedTags(
@@ -962,6 +990,7 @@ class _DashboardViewState extends State<DashboardView>
         records: choices.records,
         contactTag: contactTagId(choices.tags),
       );
+      var records = choices.records;
       final note = await showNoteSheet(
         context,
         activityName: activity.name,
@@ -972,10 +1001,18 @@ class _DashboardViewState extends State<DashboardView>
         initialTagIds: learned,
         suggestedReading: prefill,
         suggestReading: (first) => suggestedReading(
-          choices.records,
+          records,
           activityId: activity.id,
           firstPerson: first,
           beforeEpochMs: nowMs,
+        ),
+        personEditor: PersonEditor(
+          database: widget.database,
+          commands: _commands,
+          onRenamed: (from, to) async {
+            combo = combo?.withPersonRenamed(from, to);
+            records = await _noteHistory();
+          },
         ),
         confirmLabel: 'Log ${activity.name}',
       );

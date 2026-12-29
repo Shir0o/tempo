@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/state/auto_advance.dart';
 import '../core/state/note_suggestions.dart';
 import '../core/state/people_index.dart';
+import '../core/state/person_edits.dart';
 import '../core/time/timezone_id.dart';
 import '../data/models/models.dart';
 import 'activity_icon.dart';
 import 'helpers/ui_helpers.dart';
 import 'history/history_widgets.dart';
+import 'person_editor.dart';
 import 'theme/tempo_theme.dart';
 
 /// What the note sheet hands back when confirmed.
@@ -67,6 +69,7 @@ Future<NoteSheetResult?> showNoteSheet(
   List<String> initialTagIds = const [],
   String suggestedReading = '',
   String? Function(String? firstPerson)? suggestReading,
+  PersonEditor? personEditor,
   String confirmLabel = 'Save',
   NoteSheetTimes? times,
 }) {
@@ -86,6 +89,7 @@ Future<NoteSheetResult?> showNoteSheet(
       suggestReading: splitComment(initialComment).reading.isEmpty
           ? suggestReading
           : null,
+      personEditor: personEditor,
       confirmLabel: confirmLabel,
       times: times,
     ),
@@ -101,6 +105,7 @@ class _NoteSheet extends StatefulWidget {
   final String initialComment;
   final List<String> initialTagIds;
   final String? Function(String? firstPerson)? suggestReading;
+  final PersonEditor? personEditor;
   final String confirmLabel;
   final NoteSheetTimes? times;
 
@@ -113,6 +118,7 @@ class _NoteSheet extends StatefulWidget {
     required this.initialComment,
     required this.initialTagIds,
     required this.suggestReading,
+    required this.personEditor,
     required this.confirmLabel,
     required this.times,
   });
@@ -337,6 +343,7 @@ class _NoteSheetState extends State<_NoteSheet> {
                 comment: _comment,
                 suggestions: widget.people,
                 suggestReading: widget.suggestReading,
+                editor: widget.personEditor,
                 onPeopleChanged: (names) => setState(
                   () => _tagIds = tagIdsWithContact(
                     _tagIds,
@@ -434,7 +441,11 @@ class _NoteSheetState extends State<_NoteSheet> {
 /// With [suggestReading] (the AutoAdvance reading for a first Person), a tap
 /// that changes the first Person also refreshes the reading, but only while
 /// it is empty or still the suggestion for the previous first Person.
-class PeopleChips extends StatelessWidget {
+///
+/// With [editor], pressing and holding a name offers to rename that Person in
+/// every Record or to stop suggesting them; a line under the chips then says
+/// what happened, with Undo.
+class PeopleChips extends StatefulWidget {
   final TextEditingController comment;
   final List<String> suggestions;
   final ValueChanged<List<String>> onPeopleChanged;
@@ -444,6 +455,8 @@ class PeopleChips extends StatelessWidget {
   /// from the end, while named People and "+ New name" always show.
   final int? maxRows;
 
+  final PersonEditor? editor;
+
   const PeopleChips({
     super.key,
     required this.comment,
@@ -451,11 +464,25 @@ class PeopleChips extends StatelessWidget {
     required this.onPeopleChanged,
     this.suggestReading,
     this.maxRows,
+    this.editor,
   });
+
+  @override
+  State<PeopleChips> createState() => _PeopleChipsState();
+}
+
+class _PeopleChipsState extends State<PeopleChips> {
+  TextEditingController get comment => widget.comment;
+
+  /// The suggestions as this sheet's own renames and hides left them.
+  late List<String> _suggestions = widget.suggestions;
+
+  /// What the last rename or hide did, and how to take it back.
+  ({String message, Future<void> Function() undo})? _done;
 
   void _write(List<String> names) {
     var text = withPeople(comment.text, names);
-    final suggest = suggestReading;
+    final suggest = widget.suggestReading;
     final was = peopleIn(comment.text).firstOrNull;
     final now = names.firstOrNull;
     if (suggest != null && was?.toLowerCase() != now?.toLowerCase()) {
@@ -466,7 +493,7 @@ class PeopleChips extends StatelessWidget {
       );
     }
     comment.text = text;
-    onPeopleChanged(names);
+    widget.onPeopleChanged(names);
   }
 
   Future<void> _addNew(BuildContext context, List<String> selected) async {
@@ -479,8 +506,136 @@ class PeopleChips extends StatelessWidget {
     if (!known) _write([...selected, name]);
   }
 
+  Future<void> _openMenu(
+    BuildContext chip,
+    PersonEditor editor,
+    String name,
+  ) async {
+    final hidden = await HiddenPeople.loadKeys(editor.database);
+    if (!chip.mounted) return;
+    final action = await showPersonMenu(
+      chip,
+      isHidden: hidden.contains(name.toLowerCase()),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case PersonAction.rename:
+        await _rename(editor, name);
+      case PersonAction.hide:
+        await _setHidden(editor, name, hidden: true);
+      case PersonAction.show:
+        await _setHidden(editor, name, hidden: false);
+      case null:
+    }
+  }
+
+  Future<void> _rename(PersonEditor editor, String name) async {
+    final comments = await commentsWithPeople(editor.database);
+    if (!mounted) return;
+    final to = await showRenamePersonDialog(
+      context,
+      name: name,
+      comments: comments,
+    );
+    if (to == null) return;
+    final rename = await editor.commands.renamePerson(name, to);
+    await editor.onRenamed?.call(name, to);
+    if (!mounted) return;
+    // The note being edited follows, or saving it would write the old name.
+    final before = (text: comment.text, suggestions: _suggestions);
+    final after = renamePerson(before.text, name, to);
+    comment.text = after;
+    setState(() {
+      _suggestions = renamedPeople(_suggestions, name, to);
+      _done = (
+        message: rename.comments.isEmpty
+            ? 'Renamed $name to $to'
+            : 'Renamed $name to $to in '
+                  '${pastEntries(rename.comments.length)}',
+        undo: () async {
+          await editor.commands.undoRenamePerson(rename);
+          await editor.onRenamed?.call(to, name);
+          if (!mounted) return;
+          comment.text = comment.text == after
+              ? before.text
+              : renamePerson(comment.text, to, name);
+          _suggestions = before.suggestions;
+        },
+      );
+    });
+  }
+
+  Future<void> _setHidden(
+    PersonEditor editor,
+    String name, {
+    required bool hidden,
+  }) async {
+    await editor.commands.setPersonHidden(name, hidden: hidden);
+    if (!mounted) return;
+    final before = _suggestions;
+    setState(() {
+      _suggestions = [
+        for (final s in before)
+          if (s.toLowerCase() != name.toLowerCase()) s,
+        if (!hidden) name,
+      ];
+      _done = (
+        message: hidden
+            ? '$name is hidden. Settings has the list.'
+            : '$name is suggested again',
+        undo: () async {
+          await editor.commands.setPersonHidden(name, hidden: !hidden);
+          _suggestions = before;
+        },
+      );
+    });
+  }
+
+  /// What the last rename or hide did, with Undo.
+  Widget _doneLine(({String message, Future<void> Function() undo}) done) {
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              done.message,
+              style: TempoText.label.copyWith(color: TempoColors.inkMuted),
+            ),
+          ),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: TempoColors.ink,
+            minimumSize: const Size(48, 48),
+            textStyle: TempoText.label.copyWith(fontWeight: FontWeight.w700),
+          ),
+          onPressed: () async {
+            setState(() => _done = null);
+            await done.undo();
+            if (mounted) setState(() {});
+          },
+          child: const Text('Undo'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final editor = widget.editor;
+    final done = _done;
+    final chips = _buildChips(editor);
+    if (done == null) return chips;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [chips, _doneLine(done)],
+    );
+  }
+
+  Widget _buildChips(PersonEditor? editor) {
+    final suggestions = _suggestions;
     return ListenableBuilder(
       listenable: comment,
       builder: (context, _) {
@@ -506,6 +661,9 @@ class PeopleChips extends StatelessWidget {
                       ]
                     : [...selected, name],
               ),
+              onLongPress: editor == null
+                  ? null
+                  : (chip) => _openMenu(chip, editor, name),
             ),
         ];
         final newName = SheetChip(
@@ -514,7 +672,7 @@ class PeopleChips extends StatelessWidget {
           selected: false,
           onTap: () => _addNew(context, selected),
         );
-        final rows = maxRows;
+        final rows = widget.maxRows;
         if (rows != null) {
           return CappedChipWrap(
             chips: nameChips,
@@ -548,16 +706,10 @@ class _NewNameDialogState extends State<_NewNameDialog> {
   }
 
   void _submit() {
-    final name = _controller.text
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .map((word) => word[0].toUpperCase() + word.substring(1))
-        .join(' ');
-    if (name.isEmpty) return;
-    final read = peopleIn('w/ $name');
-    if (read.length != 1 || read.first != name) {
-      setState(() => _error = 'One or two words, letters only');
+    if (_controller.text.trim().isEmpty) return;
+    final name = personName(_controller.text);
+    if (name == null) {
+      setState(() => _error = personNameError);
       return;
     }
     Navigator.of(context).pop(name);

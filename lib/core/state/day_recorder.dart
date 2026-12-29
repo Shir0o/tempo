@@ -11,6 +11,7 @@ import '../../data/models/sync_change.dart';
 import '../export/csv_export_engine.dart';
 import '../time/timezone_id.dart';
 import 'people_index.dart';
+import 'person_edits.dart';
 
 /// Owns the always-running Lap and serializes every write that closes it into
 /// a Record. The Lap continues from its persisted start.
@@ -368,6 +369,36 @@ class DayRecorder {
     await _requestExport();
     return updated;
   }
+
+  /// Renames the Person [from] to [to] in every Record that names them, and
+  /// in what suggestions learned about them. See [applyPersonRename].
+  Future<PersonRename> renamePerson(String from, String to) =>
+      _synchronized(() async {
+        final rename = await applyPersonRename(
+          _db,
+          from: from,
+          to: to,
+          atEpochMs: _nowUtcMs(),
+        );
+        _recordsWritten();
+        await _requestExport();
+        return rename;
+      });
+
+  /// Takes back [rename], leaving Records edited since as they are now.
+  Future<void> undoRenamePerson(PersonRename rename) => _synchronized(() async {
+    await revertPersonRename(_db, rename, atEpochMs: _nowUtcMs());
+    _recordsWritten();
+    await _requestExport();
+  });
+
+  /// Stops suggesting the Person [name], or suggests them again. No Record
+  /// changes, but what is suggested on every screen does.
+  Future<void> setPersonHidden(String name, {required bool hidden}) =>
+      _synchronized(() async {
+        await HiddenPeople.set(_db, name, hidden: hidden);
+        _recordsWritten();
+      });
 
   /// Ticks after a transaction wrote or removed Records without closing the
   /// Lap, so every screen showing Records re-reads them. The Lap not moving

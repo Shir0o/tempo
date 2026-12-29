@@ -1152,6 +1152,9 @@ class SheetChip extends StatelessWidget {
   final Color? swatch;
   final Widget? leading;
   final VoidCallback onTap;
+
+  /// Press and hold; given the chip's own context, to place a menu by it.
+  final void Function(BuildContext chip)? onLongPress;
   final double height;
 
   const SheetChip({
@@ -1159,6 +1162,7 @@ class SheetChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
     this.swatch,
     this.leading,
     this.height = 36,
@@ -1192,13 +1196,23 @@ class SheetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hold = onLongPress;
+    final onHold = hold == null
+        ? null
+        : () {
+            Feedback.forLongPress(context);
+            hold(context);
+          };
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
+      onLongPress: onHold,
       child: GestureDetector(
         onTap: onTap,
+        onLongPress: onHold,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
           height: 48,
