@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.0](https://github.com/Shir0o/tempo/compare/v1.34.4...v1.35.0) (2026-12-29)
+
+
+### Features
+
+* rename or hide a person from the names under With ([#248](https://github.com/Shir0o/tempo/issues/248)) ([97f9c99](https://github.com/Shir0o/tempo/commit/97f9c99781e11d22291db67375e4c637ae326458))
+
 ## [1.34.4](https://github.com/Shir0o/tempo/compare/v1.34.3...v1.34.4) (2026-12-28)
 
 
