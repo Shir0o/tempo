@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import '../../data/database/tempo_database.dart';
+import '../../data/models/models.dart';
+import 'people_index.dart';
 import 'suggestion_engine.dart';
 
 /// How often each suggestion was shown on Today and passed over, so one shown
@@ -91,6 +93,37 @@ class SuggestionImpressions {
   }
 
   static const int _maxComboPenaltyMicros = 450000;
+
+  /// The [stored] counts with the Person [from] renamed to [to] in the keys of
+  /// note suggestions. A suggestion that already has a count keeps it.
+  static String renamedPerson(String stored, String from, String to) {
+    String renamed(String key) {
+      final split = key.indexOf('\n');
+      if (split < 0) return key;
+      final people = key.substring(split + 1).split(', ');
+      return SuggestionFeedback.comboKey(
+        key.substring(0, split),
+        renamedPeople(people, from, to),
+      );
+    }
+
+    try {
+      final decoded = jsonDecode(stored);
+      if (decoded is! Map<String, dynamic>) return stored;
+      final next = <String, dynamic>{};
+      for (final MapEntry(:key, :value) in decoded.entries) {
+        final newKey = renamed(key);
+        if (newKey == key) {
+          next[key] = value;
+        } else if (!decoded.containsKey(newKey)) {
+          next[newKey] = value;
+        }
+      }
+      return jsonEncode(next);
+    } on FormatException {
+      return stored;
+    }
+  }
 
   /// Forgets every count.
   static Future<void> clear(TempoDatabase database) =>

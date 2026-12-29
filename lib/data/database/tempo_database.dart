@@ -756,8 +756,8 @@ CREATE TABLE IF NOT EXISTS settings (
   // Settings
   // ==========================================
 
-  Future<String?> getSetting(String key) async {
-    final rows = await _db.query(
+  Future<String?> getSetting(String key, {DatabaseExecutor? executor}) async {
+    final rows = await (executor ?? _db).query(
       'settings',
       columns: ['value'],
       where: 'key = ?',
@@ -768,8 +768,12 @@ CREATE TABLE IF NOT EXISTS settings (
     return rows.first['value'] as String?;
   }
 
-  Future<void> setSetting(String key, String value) async {
-    await _db.insert('settings', {
+  Future<void> setSetting(
+    String key,
+    String value, {
+    DatabaseExecutor? executor,
+  }) async {
+    await (executor ?? _db).insert('settings', {
       'key': key,
       'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);

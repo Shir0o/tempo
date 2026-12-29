@@ -23,6 +23,12 @@ class RecurringNote {
     required this.comment,
     required this.people,
   });
+
+  RecurringNote withPersonRenamed(String from, String to) => RecurringNote(
+    activityId: activityId,
+    comment: renamePerson(comment, from, to),
+    people: renamedPeople(people, from, to),
+  );
 }
 
 /// The AutoAdvance reading for a new Record of [activityId], from the Records
@@ -89,9 +95,13 @@ String withSuggestedReading(
 /// wins, then the most recent. The latest matching note is offered with its
 /// reading moved on by AutoAdvance (keyed on its first Person), or as written
 /// when it has no number.
+///
+/// People in [hidden] (lower case) are left out of the note, and a note that
+/// names only them does not count.
 RecurringNote? recurringNote(
   Iterable<Record> records, {
   String? activityId,
+  Set<String> hidden = const {},
   required int targetEpochMs,
   required String targetZoneId,
 }) {
@@ -107,6 +117,7 @@ RecurringNote? recurringNote(
   for (final r in records) {
     if (!_counts(r)) continue;
     if (activityId != null && r.activityId != activityId) continue;
+    if (_namesOnlyHidden(r.comment, hidden)) continue;
     final wall = wallClockAt(r.timezoneId, r.startedAtEpochMs);
     final date = DateTime.utc(wall.year, wall.month, wall.day);
     if (!weekdays.contains(date)) continue;
@@ -158,12 +169,15 @@ RecurringNote? recurringNote(
       ]),
     );
   }
-  return RecurringNote(
-    activityId: note.activityId!,
-    comment: reading == null
-        ? note.comment.trim()
-        : _withReading(note.comment, reading),
-    people: people,
+  return _withoutHidden(
+    RecurringNote(
+      activityId: note.activityId!,
+      comment: reading == null
+          ? note.comment.trim()
+          : _withReading(note.comment, reading),
+      people: people,
+    ),
+    hidden,
   );
 }
 
@@ -172,11 +186,14 @@ RecurringNote? recurringNote(
 /// People, one per Activity, reading group and stream (see [suggestedReading]),
 /// with the People of the group's latest Record and its trailing note kept.
 /// A combo offers its People and, when AutoAdvance finds one, the next reading.
+/// People in [hidden] (lower case) are left out, and so is a combo that names
+/// only them.
 List<RecurringNote> comboSuggestions(
   Iterable<Record> records, {
   required List<String> activityIds,
   required int targetEpochMs,
   required String targetZoneId,
+  Set<String> hidden = const {},
   int limit = 2,
 }) {
   final result = <RecurringNote>[];
@@ -201,6 +218,7 @@ List<RecurringNote> comboSuggestions(
     records,
     targetEpochMs: targetEpochMs,
     targetZoneId: targetZoneId,
+    hidden: hidden,
   );
   if (recurring != null) {
     result.add(recurring);
@@ -220,6 +238,7 @@ List<RecurringNote> comboSuggestions(
     if (result.length >= limit) break;
     final people = peopleIn(r.comment);
     if (people.isEmpty ||
+        _namesOnlyHidden(r.comment, hidden) ||
         !seen.add(comboKey(r.activityId!, r.comment, people))) {
       continue;
     }
@@ -231,10 +250,13 @@ List<RecurringNote> comboSuggestions(
       beforeEpochMs: targetEpochMs,
     );
     result.add(
-      RecurringNote(
-        activityId: r.activityId!,
-        comment: withPeople(_withReading(r.comment, reading ?? ''), people),
-        people: people,
+      _withoutHidden(
+        RecurringNote(
+          activityId: r.activityId!,
+          comment: withPeople(_withReading(r.comment, reading ?? ''), people),
+          people: people,
+        ),
+        hidden,
       ),
     );
   }
@@ -243,6 +265,26 @@ List<RecurringNote> comboSuggestions(
 
 bool _counts(Record r) =>
     r.activityId != null && !r.isMidnightSplit && r.comment.trim().isNotEmpty;
+
+bool _namesOnlyHidden(String comment, Set<String> hidden) {
+  if (hidden.isEmpty) return false;
+  final people = peopleIn(comment);
+  return people.isNotEmpty &&
+      people.every((person) => hidden.contains(person.toLowerCase()));
+}
+
+RecurringNote _withoutHidden(RecurringNote note, Set<String> hidden) {
+  final shown = [
+    for (final person in note.people)
+      if (!hidden.contains(person.toLowerCase())) person,
+  ];
+  if (shown.length == note.people.length) return note;
+  return RecurringNote(
+    activityId: note.activityId,
+    comment: withPeople(note.comment, shown),
+    people: shown,
+  );
+}
 
 /// The key of [person] (any case) on [activityId]'s Records.
 String _groupKey(String activityId, String person) =>

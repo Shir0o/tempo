@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/state/day_recorder.dart';
+import 'package:tempo/core/state/person_edits.dart';
 import 'package:tempo/core/state/record_commands.dart';
 import 'package:tempo/data/database/tempo_database.dart';
 import 'package:tempo/data/models/models.dart';
@@ -95,6 +96,22 @@ class _RecordingCommands implements RecordCommands {
   }) async {
     calls.add('insertInside:$hostRecordId:$activityId');
     return null;
+  }
+
+  @override
+  Future<PersonRename> renamePerson(String from, String to) async {
+    calls.add('renamePerson:$from:$to');
+    return PersonRename(from: from, to: to);
+  }
+
+  @override
+  Future<void> undoRenamePerson(PersonRename rename) async {
+    calls.add('undoRenamePerson:${rename.from}:${rename.to}');
+  }
+
+  @override
+  Future<void> setPersonHidden(String name, {required bool hidden}) async {
+    calls.add('setPersonHidden:$name:$hidden');
   }
 }
 

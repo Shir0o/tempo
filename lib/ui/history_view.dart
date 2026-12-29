@@ -9,6 +9,7 @@ import '../../core/state/auto_advance.dart';
 import '../../core/state/day_recorder.dart';
 import '../../core/state/note_suggestions.dart';
 import '../../core/state/people_index.dart';
+import '../../core/state/person_edits.dart';
 import '../../core/state/record_commands.dart';
 import '../../data/database/tempo_database.dart';
 import '../../data/models/models.dart';
@@ -19,6 +20,7 @@ import 'history/activity_picker_sheet.dart';
 import 'history/history_widgets.dart';
 import 'history/zone_picker_sheet.dart';
 import 'note_sheet.dart';
+import 'person_editor.dart';
 import 'theme/tempo_theme.dart';
 
 /// History: each Day as a header card with its 00–24 strip, then a timeline
@@ -503,6 +505,8 @@ class _HistoryViewState extends State<HistoryView> {
   /// The edit sheet. Start, end, Activity, note and tags are staged and
   /// applied on Save; Split, Add inside and Untrack apply at once.
   Future<void> _openEditRecordDialog(Record record) async {
+    final hidden = await HiddenPeople.loadKeys(widget.database);
+    if (!mounted) return;
     final commentController = TextEditingController(text: record.comment);
     final startClock = wallClockAt(record.timezoneId, record.startedAtEpochMs);
     final stepMs = const Duration(minutes: 5).inMilliseconds;
@@ -522,6 +526,7 @@ class _HistoryViewState extends State<HistoryView> {
       _records,
       nowEpochMs: DateTime.now().toUtc().millisecondsSinceEpoch,
       activityId: record.activityId,
+      hidden: hidden,
     );
     final activities = _chooserActivities();
     final current = _activitiesMap[record.activityId];
@@ -1051,6 +1056,10 @@ class _HistoryViewState extends State<HistoryView> {
                         comment: commentController,
                         suggestions: people,
                         maxRows: 2,
+                        editor: PersonEditor(
+                          database: widget.database,
+                          commands: _commands,
+                        ),
                         // AutoAdvance from the Records before this one,
                         // unless the Record already has a reading.
                         suggestReading: savedReading.isNotEmpty

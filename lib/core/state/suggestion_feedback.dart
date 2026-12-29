@@ -341,6 +341,34 @@ class SuggestionFeedbackStore {
     ).precedingActivityId;
   }
 
+  /// The [stored] list with the Person [from] renamed to [to] in every note
+  /// suggestion, so what was learned about them carries over.
+  static String renamedPerson(String stored, String from, String to) {
+    try {
+      final decoded = jsonDecode(stored);
+      if (decoded is! List) return stored;
+      return jsonEncode([
+        for (final entry in decoded)
+          if (entry is Map)
+            {
+              ...entry,
+              if (entry['people'] case final List<dynamic> people)
+                'people': renamedPeople(
+                  people.whereType<String>().toList(),
+                  from,
+                  to,
+                ),
+              if (entry['comment'] case final String comment)
+                'comment': renamePerson(comment, from, to),
+            }
+          else
+            entry,
+      ]);
+    } on FormatException {
+      return stored;
+    }
+  }
+
   /// Forgets all feedback.
   static Future<void> clear(TempoDatabase database) =>
       _write(database, '', DateTime.now().millisecondsSinceEpoch);

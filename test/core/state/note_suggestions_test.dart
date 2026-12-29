@@ -537,4 +537,40 @@ void main() {
       );
     });
   });
+
+  group('hidden People', () {
+    final now = DateTime.utc(2026, 11, 4, 20).millisecondsSinceEpoch;
+    List<(String, String)> combos(List<Record> records) => [
+      for (final combo in comboSuggestions(
+        records,
+        activityIds: ['read'],
+        targetEpochMs: now,
+        targetZoneId: 'UTC',
+        hidden: {'sam'},
+        limit: 4,
+      ))
+        (combo.comment, combo.people.join(', ')),
+    ];
+
+    test('are left out of a combo, which keeps its reading', () {
+      expect(combos([at(now - 2 * day, 'John 3 w/ Sam, Lee')]), [
+        ('John 4 w/ Lee', 'Lee'),
+      ]);
+    });
+
+    test('drop a combo that names only them', () {
+      expect(combos([at(now - 2 * day, 'John 3 w/ Sam')]), isEmpty);
+    });
+
+    test('are left out of a RecurringNote', () {
+      RecurringNote? weekly(String comment) => recurringNote(
+        [at(now - 7 * day, comment), at(now - 14 * day, comment)],
+        targetEpochMs: now,
+        targetZoneId: 'UTC',
+        hidden: {'sam'},
+      );
+      expect(weekly('Tea w/ Sam, Lee')!.comment, 'Tea w/ Lee');
+      expect(weekly('Tea w/ Sam'), isNull);
+    });
+  });
 }

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tempo/core/backup/backup_destination.dart';
 import 'package:tempo/core/backup/backup_service.dart';
+import 'package:tempo/core/state/person_edits.dart';
 import 'package:tempo/core/state/suggestion_feedback.dart';
 import 'package:tempo/data/database/store_lifecycle.dart';
 import 'package:tempo/data/database/tempo_database.dart';
@@ -229,6 +230,22 @@ CREATE TABLE IF NOT EXISTS changes (
         ),
       );
       expect(await service.isDirtyForTesting(), isTrue);
+    });
+
+    test('hiding a Person marks the store dirty and is backed up', () async {
+      final service = buildService();
+      await service.snapshot();
+      await HiddenPeople.set(database, 'Sam', hidden: true);
+      expect(await service.isDirtyForTesting(), isTrue);
+
+      await service.snapshot();
+      expect(await service.isDirtyForTesting(), isFalse);
+      final copy = await TempoDatabase.open(
+        path: p.join(localDirectory.path, 'store-1', 'snapshot.db'),
+        factory: databaseFactoryFfi,
+      );
+      expect(await HiddenPeople.load(copy), ['Sam']);
+      await copy.close();
     });
 
     test('checkpoint-and-copy fallback takes the store lock', () async {

@@ -6,6 +6,7 @@ import '../../data/models/models.dart';
 import '../../data/models/sync_change.dart';
 import '../time/timezone_id.dart';
 import 'day_recorder.dart';
+import 'person_edits.dart';
 
 /// The one interface every UI write path uses.
 ///
@@ -63,6 +64,16 @@ abstract class RecordCommands {
     required int startEpochMs,
     required int endEpochMs,
   });
+
+  /// Renames a Person in every Record that names them. See
+  /// [DayRecorder.renamePerson].
+  Future<PersonRename> renamePerson(String from, String to);
+
+  /// Takes back a [renamePerson].
+  Future<void> undoRenamePerson(PersonRename rename);
+
+  /// Stops suggesting a Person, or suggests them again. Records keep the name.
+  Future<void> setPersonHidden(String name, {required bool hidden});
 }
 
 /// The phone's implementation: every command runs locally through
@@ -162,4 +173,16 @@ class PhoneRecordCommands implements RecordCommands {
     startEpochMs: startEpochMs,
     endEpochMs: endEpochMs,
   );
+
+  @override
+  Future<PersonRename> renamePerson(String from, String to) =>
+      dayRecorder.renamePerson(from, to);
+
+  @override
+  Future<void> undoRenamePerson(PersonRename rename) =>
+      dayRecorder.undoRenamePerson(rename);
+
+  @override
+  Future<void> setPersonHidden(String name, {required bool hidden}) =>
+      dayRecorder.setPersonHidden(name, hidden: hidden);
 }

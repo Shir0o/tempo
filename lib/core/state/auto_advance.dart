@@ -11,6 +11,7 @@ class CommentParts {
   const CommentParts({
     required this.reading,
     required this.names,
+    this.nameStarts = const [],
     required this.extra,
   });
 
@@ -19,6 +20,9 @@ class CommentParts {
 
   /// The People named after the NameMarker, in order.
   final List<String> names;
+
+  /// Where each of [names] starts in the comment.
+  final List<int> nameStarts;
 
   /// Free text after the last name, trimmed.
   final String extra;
@@ -40,10 +44,12 @@ CommentParts splitComment(String comment) {
   }
   var rest = comment.substring(marker.end);
   final names = <String>[];
+  final nameStarts = <int>[];
   while (true) {
     final name = _name.firstMatch(rest);
     if (name == null) break;
     names.add([name.group(1)!, ?name.group(2)].join(' '));
+    nameStarts.add(comment.length - rest.length + name.end - names.last.length);
     rest = rest.substring(name.end);
     final comma = _comma.firstMatch(rest);
     if (comma == null) break;
@@ -52,6 +58,7 @@ CommentParts splitComment(String comment) {
   return CommentParts(
     reading: comment.substring(0, marker.start).trim(),
     names: names,
+    nameStarts: nameStarts,
     extra: rest.trim(),
   );
 }

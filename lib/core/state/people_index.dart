@@ -22,10 +22,19 @@ final RegExp _person = RegExp(
 class _PeopleSplit {
   final String reading;
   final List<String> names;
+
+  /// Where each of [names] starts in the comment.
+  final List<int> starts;
   final String extra;
   final bool hasMarker;
 
-  const _PeopleSplit(this.reading, this.names, this.extra, this.hasMarker);
+  const _PeopleSplit(
+    this.reading,
+    this.names,
+    this.starts,
+    this.extra,
+    this.hasMarker,
+  );
 }
 
 _PeopleSplit _split(String comment) {
@@ -37,7 +46,7 @@ _PeopleSplit _split(String comment) {
     final raw = parts.names[i];
     final match = _person.firstMatch(raw);
     if (match == null && names.isEmpty) {
-      return _PeopleSplit(comment.trim(), const [], '', false);
+      return _PeopleSplit(comment.trim(), const [], const [], '', false);
     }
     final kept = match?.group(0) ?? '';
     if (kept.isNotEmpty) names.add(kept);
@@ -51,7 +60,7 @@ _PeopleSplit _split(String comment) {
       break;
     }
   }
-  return _PeopleSplit(parts.reading, names, extra, hasMarker);
+  return _PeopleSplit(parts.reading, names, parts.nameStarts, extra, hasMarker);
 }
 
 /// How fast an old mention fades when ranking: its weight halves every
@@ -74,11 +83,13 @@ List<String> peopleIn(String comment) {
 /// score mixes how often and how lately someone was named. With [activityId],
 /// People named on that Activity's Records come first (ranked among
 /// themselves), then everyone else. Ties go to the latest mention, then to
-/// the name. A name is shown as it was last written.
+/// the name. A name is shown as it was last written. People in [hidden] (lower
+/// case) are left out.
 List<String> rankPeople(
   Iterable<Record> records, {
   required int nowEpochMs,
   String? activityId,
+  Set<String> hidden = const {},
   int limit = 8,
 }) {
   final global = <String, double>{};
@@ -93,6 +104,7 @@ List<String> rankPeople(
     final weight = math.pow(0.5, ageMs / halfLifeMs).toDouble();
     for (final name in peopleIn(record.comment)) {
       final key = name.toLowerCase();
+      if (hidden.contains(key)) continue;
       global.update(key, (s) => s + weight, ifAbsent: () => weight);
       if (activityId != null && record.activityId == activityId) {
         scoped.update(key, (s) => s + weight, ifAbsent: () => weight);
@@ -143,6 +155,57 @@ String withPeople(String comment, List<String> names) {
       ? '$people${split.extra}'
       : _join(people, split.extra);
 }
+
+/// [comment] with the Person [from] (any case) written as [to].
+///
+/// Only names in the list after the NameMarker change: the same word in the
+/// reading or the free text stays, and so does a name that merely contains
+/// [from] ("Sam" never touches "Sam Lee" or "Samuel"). When [to] is already
+/// named in [comment], the two become one name.
+String renamePerson(String comment, String from, String to) {
+  final split = _split(comment);
+  final fromKey = from.toLowerCase();
+  final toKey = to.toLowerCase();
+  if (!split.names.any((name) => name.toLowerCase() == fromKey)) {
+    return comment;
+  }
+  final result = StringBuffer();
+  var copiedTo = 0;
+  var lastName = '';
+  var named = false;
+  for (final (i, name) in split.names.indexed) {
+    final start = split.starts[i];
+    final key = name.toLowerCase();
+    final isTarget = key == fromKey || key == toKey;
+    if (!isTarget || !named) {
+      lastName = key == fromKey ? to : name;
+      result
+        ..write(comment.substring(copiedTo, start))
+        ..write(lastName);
+      named = named || isTarget;
+    }
+    copiedTo = start + name.length;
+  }
+  final rest = comment.substring(copiedTo);
+  // "Sam Lee Trip" renamed to "Sam" would read back as the name "Sam Trip".
+  if (!lastName.contains(' ') && _capitalisedNext.hasMatch(rest)) {
+    result.write(' -');
+  }
+  return '$result$rest';
+}
+
+/// [names] with [from] (any case) replaced by [to], without repeats.
+List<String> renamedPeople(List<String> names, String from, String to) {
+  final seen = <String>{};
+  return [
+    for (final name in names)
+      if (name.toLowerCase() == from.toLowerCase() ? to : name
+          case final renamed when seen.add(renamed.toLowerCase()))
+        renamed,
+  ];
+}
+
+final RegExp _capitalisedNext = RegExp(r'^ \p{Lu}', unicode: true);
 
 /// [left] and [right] joined by one space, with no space at either end.
 String _join(String left, String right) {

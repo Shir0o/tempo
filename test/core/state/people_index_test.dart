@@ -220,4 +220,68 @@ void main() {
       expect(tagIdsWithContact(['t'], null, hasPeople: true), ['t']);
     });
   });
+
+  group('renamePerson', () {
+    test('changes only the name in the list, keeping the rest as typed', () {
+      expect(
+        renamePerson('Sam 1 with Lee,  Sam (Sam drove)', 'sam', 'Noah'),
+        'Sam 1 with Lee,  Noah (Sam drove)',
+      );
+      expect(
+        renamePerson('Tea w/Sam. Then home', 'Sam', 'Noah Kim'),
+        'Tea w/Noah Kim. Then home',
+      );
+    });
+
+    test('leaves notes that do not name the Person', () {
+      for (final comment in ['Sam', 'Call Sam', 'Start with sam', 'w/ Lee']) {
+        expect(renamePerson(comment, 'Sam', 'Noah'), comment);
+      }
+    });
+
+    test('leaves a name that contains it', () {
+      for (final comment in [
+        'w/ Samuel',
+        'w/ Sam Lee',
+        'w/ Ana Sam',
+        'w/ Sam-Lee',
+      ]) {
+        expect(renamePerson(comment, 'Sam', 'Noah'), comment);
+      }
+      expect(
+        renamePerson('w/ Sam Lee, Sam', 'Sam', 'Noah'),
+        'w/ Sam Lee, Noah',
+      );
+    });
+
+    test('joins two People named together into one', () {
+      expect(
+        renamePerson('John 1 w/ Sam, Lee, Samuel at noon', 'Sam', 'Samuel'),
+        'John 1 w/ Samuel, Lee at noon',
+      );
+      expect(renamePerson('w/ Samuel, Sam', 'Sam', 'Samuel'), 'w/ Samuel');
+    });
+
+    test('a shorter name does not take in the word after it', () {
+      final renamed = renamePerson('w/ Sam Lee Trip', 'Sam Lee', 'Sam');
+      expect(renamed, 'w/ Sam - Trip');
+      expect(peopleIn(renamed), ['Sam']);
+    });
+
+    test('fixes only the capitals', () {
+      expect(renamePerson('w/ Deandre', 'Deandre', 'DeAndre'), 'w/ DeAndre');
+    });
+  });
+
+  test('rankPeople leaves out hidden People', () {
+    expect(
+      rankPeople(
+        [record('w/ Sam, Lee', endedAt: now)],
+        nowEpochMs: now,
+        hidden: {'sam'},
+        limit: 1,
+      ),
+      ['Lee'],
+    );
+  });
 }
