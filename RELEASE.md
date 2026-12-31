@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.1](https://github.com/Shir0o/tempo/compare/v1.35.0...v1.35.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ui:** wrap note sheet header on narrow screens ([#250](https://github.com/Shir0o/tempo/issues/250)) ([ccfbe17](https://github.com/Shir0o/tempo/commit/ccfbe172164257db470b497a56f47e3182c67bbe))
+
 ## [1.35.0](https://github.com/Shir0o/tempo/compare/v1.34.4...v1.35.0) (2026-12-29)
 
 
