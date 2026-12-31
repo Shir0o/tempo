@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -183,6 +184,19 @@ void main() {
           variant,
           'today_note_sheet',
           expectVisible: find.text('Log Coding'),
+        );
+        final coding = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Coding'),
+        );
+        expect(coding, findsOneWidget);
+        final codingParagraph = tester.renderObject<RenderParagraph>(coding);
+        expect(
+          codingParagraph.didExceedMaxLines,
+          isFalse,
+          reason:
+              'The activity name in ${variant.name}/today_note_sheet must '
+              'not truncate.',
         );
         await _closeTopRoute(tester, find.text('Log Coding'));
 
