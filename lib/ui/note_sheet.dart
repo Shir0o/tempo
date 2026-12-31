@@ -200,31 +200,41 @@ class _NoteSheetState extends State<_NoteSheet> {
         : '';
 
     return [
-      Row(
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 4,
         children: [
-          ActivityIcon(times.activity, size: 40, bordered: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.activityName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TempoText.title.copyWith(
-                    color: TempoColors.ink,
-                    fontSize: 24,
-                  ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ActivityIcon(times.activity, size: 40, bordered: true),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.activityName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TempoText.title.copyWith(
+                        color: TempoColors.ink,
+                        fontSize: 24,
+                      ),
+                    ),
+                    Text(
+                      day.format(startWall),
+                      style: TempoText.label.copyWith(
+                        color: TempoColors.inkMuted,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  day.format(startWall),
-                  style: TempoText.label.copyWith(color: TempoColors.inkMuted),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
           DurationReadout(
             duration: UiHelpers.formatDurationHuman(_endMs - _startMs),
             deltaMs: _endMs - _startMs - record.elapsedMs,
@@ -304,29 +314,36 @@ class _NoteSheetState extends State<_NoteSheet> {
                   container: true,
                   label: '${widget.activityName}, ${widget.subtitle}',
                   excludeSemantics: true,
-                  child: Row(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 4,
                     children: [
-                      Container(
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: widget.activityColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          widget.activityName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TempoText.title.copyWith(
-                            color: TempoColors.ink,
-                            fontSize: 22,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: widget.activityColor,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              widget.activityName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TempoText.title.copyWith(
+                                color: TempoColors.ink,
+                                fontSize: 22,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
                       Text(
                         widget.subtitle,
                         style: TempoText.label.copyWith(
