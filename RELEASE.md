@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.2](https://github.com/Shir0o/tempo/compare/v1.35.1...v1.35.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **privacy:** qualify MCP PII redaction claim in store listing ([#252](https://github.com/Shir0o/tempo/issues/252)) ([ecc94c5](https://github.com/Shir0o/tempo/commit/ecc94c5ec3edfcf7e4efb6e2926c413e6a2de176))
+
 ## [1.35.1](https://github.com/Shir0o/tempo/compare/v1.35.0...v1.35.1) (2026-12-31)
 
 
