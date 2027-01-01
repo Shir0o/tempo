@@ -65,7 +65,7 @@ A watch-face complication shows the open Lap's elapsed time, anchored on its sta
 
 PRIVATE BY DEFAULT
 
-Your records live in a local SQLite database on your device. No account is required. Google Drive export is optional and private to your own Drive. A local MCP server lets Claude or Gemini read your own data, with deterministic PII redaction for contact names, emails, phone numbers, and URLs.
+Your records live in a local SQLite database on your device. No account is required. Google Drive export is optional and private to your own Drive. A local MCP server lets Claude or Gemini read your own data, with optional deterministic PII redaction (--sanitize-pii) for contact names after w/ and with markers, emails, phone numbers, and URLs.
 
 OPEN EXPORT
 
